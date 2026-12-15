@@ -539,6 +539,7 @@ def seed_database():
                     existing.full_name = u_data["full_name"]
 
         # Any other registered users without career_id fall back to default Software career
+        db.flush()
         orphan_users = db.query(models.User).filter(models.User.career_id.is_(None)).all()
         for ou in orphan_users:
             ou.career_id = default_career.id
@@ -565,13 +566,16 @@ def seed_database():
             else:
                 if existing.career_id is None or existing.career_id != career.id:
                     existing.career_id = career.id
+                    existing.category = payload["category"]
+                    existing.location = payload["location"]
                 if (
                     not existing.initial_photo_url
                     or existing.initial_photo_url.startswith("https://images.unsplash.com/")
                 ):
                     existing.initial_photo_url = payload["initial_photo_url"]
 
-        # Any legacy custom equipment without career_id defaults to Software
+        # Flush updates before scanning for truly orphaned custom equipment
+        db.flush()
         orphan_eqs = db.query(models.Equipment).filter(models.Equipment.career_id.is_(None)).all()
         for oeq in orphan_eqs:
             oeq.career_id = default_career.id

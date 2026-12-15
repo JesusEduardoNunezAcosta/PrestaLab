@@ -364,12 +364,23 @@ async def lifespan(_app: FastAPI):
     auto_seed = os.environ.get("AUTO_SEED", "true").strip().lower() == "true"
     db = database.SessionLocal()
     try:
+        misassigned_legacy = (
+            db.query(models.Equipment)
+            .join(models.Career, models.Equipment.career_id == models.Career.id)
+            .filter(
+                models.Equipment.serial_number == "TEK-2024-8839",
+                models.Career.slug == "software",
+            )
+            .first()
+            is not None
+        )
         needs_seed = (
             db.query(models.Career).count() < 5
             or db.query(models.User).count() == 0
             or db.query(models.Equipment).count() < 25
             or db.query(models.Equipment).filter(models.Equipment.career_id.is_(None)).count() > 0
             or db.query(models.User).filter(models.User.career_id.is_(None)).count() > 0
+            or misassigned_legacy
         )
         if auto_seed and needs_seed:
             if is_demo_mode() or os.environ.get("INITIAL_ADMIN_PASSWORD", "").strip():
