@@ -28,6 +28,15 @@ export const authService = {
     return response.data;
   },
 
+  demoLogin: async (role) => {
+    const response = await api.post('/auth/demo-login', { role });
+    if (response.data.access_token) {
+      localStorage.setItem('token', response.data.access_token);
+      localStorage.setItem('user', JSON.stringify(response.data));
+    }
+    return response.data;
+  },
+
   register: async (userData) => {
     const response = await api.post('/auth/register', userData);
     return response.data;
@@ -41,7 +50,31 @@ export const authService = {
   getCurrentUser: () => {
     const userStr = localStorage.getItem('user');
     return userStr ? JSON.parse(userStr) : null;
-  }
+  },
+
+  getMe: async () => {
+    const response = await api.get('/auth/me');
+    const existingStr = localStorage.getItem('user');
+    if (existingStr) {
+      try {
+        const existing = JSON.parse(existingStr);
+        const merged = {
+          ...existing,
+          user_id: response.data.id,
+          full_name: response.data.full_name,
+          email: response.data.email,
+          role: response.data.role,
+          status: response.data.status,
+          suspension_reason: response.data.suspension_reason ?? null,
+        };
+        localStorage.setItem('user', JSON.stringify(merged));
+        return merged;
+      } catch {
+        // ignore storage merge error
+      }
+    }
+    return response.data;
+  },
 };
 
 export const equipmentService = {
@@ -82,18 +115,48 @@ export const loanService = {
     return response.data;
   },
 
-  updateStatus: async (loanId, status, adminNotes = '') => {
+  updateStatus: async (loanId, status, adminNotes = '', extra = {}) => {
     const response = await api.put(`/loans/${loanId}/status`, {
       status,
-      admin_notes: adminNotes
+      admin_notes: adminNotes,
+      ...extra,
     });
+    return response.data;
+  },
+
+  cancelLoan: async (loanId) => {
+    const response = await api.put(`/loans/${loanId}/cancel`);
     return response.data;
   },
 
   processReturn: async (loanId, returnData) => {
     const response = await api.put(`/loans/${loanId}/return`, returnData);
     return response.data;
-  }
+  },
+
+  lookupByPickupCode: async (code) => {
+    const response = await api.get(`/loans/pickup/${encodeURIComponent(code)}`);
+    return response.data;
+  },
+
+  confirmPickupByCode: async (code, payload = {}) => {
+    const response = await api.post(`/loans/pickup/${encodeURIComponent(code)}/confirm`, payload);
+    return response.data;
+  },
+};
+
+export const settingsService = {
+  getPickupSettings: async () => {
+    const response = await api.get('/settings/pickup');
+    return response.data;
+  },
+
+  updatePickupSettings: async (qrExpireMinutes) => {
+    const response = await api.put('/settings/pickup', {
+      qr_expire_minutes: qrExpireMinutes,
+    });
+    return response.data;
+  },
 };
 
 export const userService = {
@@ -102,8 +165,18 @@ export const userService = {
     return response.data;
   },
 
-  updateStatus: async (userId, status) => {
-    const response = await api.put(`/users/${userId}/status`, { status });
+  updateStatus: async (userId, status, suspensionReason = null) => {
+    const response = await api.put(`/users/${userId}/status`, {
+      status,
+      ...(suspensionReason ? { suspension_reason: suspensionReason } : {}),
+    });
+    return response.data;
+  }
+};
+
+export const activityService = {
+  getAll: async () => {
+    const response = await api.get('/activities');
     return response.data;
   }
 };

@@ -1,35 +1,243 @@
 @import "tailwindcss";
 
-@layer base {
-  body {
-    background-color: #f5f5f7;
-    color: #1d1d1f;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
-    -webkit-font-smoothing: antialiased;
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #f5f5f7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #efeff4;
+  --bg-hover: #e5e5ea;
+  --ink-primary: #1d1d1f;
+  --ink-secondary: #6e6e73;
+  --ink-tertiary: #86868b;
+  --border-hairline: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.14);
+  --accent: #0071e3;
+  --accent-hover: #0077ed;
+  --accent-active: #005bb5;
+  --accent-tint: rgba(0, 113, 227, 0.10);
+  --status-green: #1d7a36;
+  --status-green-bg: #eaf7ee;
+  --status-amber: #b25000;
+  --status-amber-bg: #fff4e5;
+  --status-red: #d70015;
+  --status-red-bg: #ffebea;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #0b0c0e;
+  --bg-surface: #16171a;
+  --bg-elevated: #1e2024;
+  --bg-subtle: #23252a;
+  --bg-hover: #2c2e35;
+  --ink-primary: #f5f5f7;
+  --ink-secondary: #a1a1a6;
+  --ink-tertiary: #8e8e93;
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --accent: #0a84ff;
+  --accent-hover: #2b96ff;
+  --accent-active: #0071e3;
+  --accent-tint: rgba(10, 132, 255, 0.16);
+  --status-green: #30d158;
+  --status-green-bg: rgba(48, 209, 88, 0.14);
+  --status-amber: #ff9f0a;
+  --status-amber-bg: rgba(255, 159, 10, 0.15);
+  --status-red: #ff453a;
+  --status-red-bg: rgba(255, 69, 58, 0.15);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  caret-color: var(--accent);
+  overflow-x: hidden;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+::selection {
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+/* Optical typography utilities */
+.text-display {
+  font-size: 1.75rem;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+
+.text-title {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Apple translucent & elevated materials */
+.apple-chrome {
+  background: rgba(245, 245, 247, 0.78);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.dark .apple-chrome {
+  background: rgba(18, 19, 22, 0.80);
+}
+
+.apple-surface {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 16px rgba(0, 0, 0, 0.03);
+}
+
+.dark .apple-surface {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.apple-card-interactive {
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+              box-shadow 200ms ease,
+              border-color 200ms ease;
+}
+
+.apple-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04), 0 12px 28px rgba(0, 0, 0, 0.07);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+.dark .apple-card-interactive:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), 0 16px 32px rgba(0, 0, 0, 0.40);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* Instant pointer-down press feedback */
+.pressable {
+  transition: transform 100ms ease-out,
+              background-color 150ms ease,
+              color 150ms ease,
+              border-color 150ms ease,
+              opacity 150ms ease;
+}
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Keyboard focus ring */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Skeleton loading pulse */
+@keyframes skeletonPulse {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
   }
 }
 
-/* Glassmorphism utility */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.75);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.4);
+.skeleton {
+  background-color: #e8e8ed;
+  animation: skeletonPulse 1.6s ease-in-out infinite;
 }
 
-.glass-nav {
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+.dark .skeleton {
+  background-color: #25272d;
 }
 
-/* Smooth transition animations */
-.apple-card {
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+/* Accessibility media queries */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+  }
+
+  .apple-card-interactive:hover,
+  .pressable:active:not(:disabled) {
+    transform: none !important;
+  }
 }
 
-.apple-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.08);
+@media (prefers-reduced-transparency: reduce) {
+  .apple-chrome {
+    background: #f5f5f7 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .dark .apple-chrome {
+    background: #16171a !important;
+  }
+
+  .apple-scrim {
+    background-color: rgba(0, 0, 0, 0.65) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ink-secondary: #3a3a3c;
+    --border-hairline: rgba(0, 0, 0, 0.3);
+    --border-strong: rgba(0, 0, 0, 0.45);
+  }
+
+  .dark {
+    --ink-secondary: #d1d1d6;
+    --border-hairline: rgba(255, 255, 255, 0.3);
+    --border-strong: rgba(255, 255, 255, 0.48);
+  }
+
+  .apple-surface {
+    border-color: var(--border-hairline) !important;
+  }
+}
+
+@media print {
+  @page {
+    size: landscape;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #1d1d1f !important;
+  }
+
+  #root {
+    display: none !important;
+  }
+
+  #prestalab-print-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

@@ -6,6 +6,7 @@ services:
     dockerContext: .
     plan: free
     healthCheckPath: /api/health
+    autoDeploy: true
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -13,8 +14,18 @@ services:
           property: connectionString
       - key: JWT_SECRET_KEY
         generateValue: true
-      - key: ALLOWED_ORIGINS
-        value: "*"
+      - key: APP_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: AUTO_SEED
+        value: "true"
+      - key: ENABLE_DOCS
+        value: "false"
+      - key: QR_EXPIRE_MINUTES
+        value: "15"
+      - key: CORS_ORIGINS
+        value: https://presta-lab.onrender.com
 
 databases:
   - name: prestalab-db

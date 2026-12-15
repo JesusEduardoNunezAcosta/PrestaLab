@@ -32,3 +32,12 @@ Cambia las contrasenas antes de usar el sistema con datos reales.
 - Si el puerto 3000 u 8000 esta ocupado, cierra la otra aplicacion que lo utiliza.
 - No cierres las ventanas de consola de backend/frontend mientras trabajas.
 - La instalacion necesita Internet; el uso local posterior no necesita Internet salvo funciones que carguen recursos externos.
+
+
+### Si el instalador falla
+La version corregida mantiene la consola abierta y guarda los detalles en `instalacion.log`. Comparte ese archivo si necesitas ayuda para identificar el error.
+
+
+## Animaciones y transiciones
+
+La interfaz incluye transiciones suaves entre secciones, entradas discretas para tarjetas, efectos hover en paneles y botones, y animaciones de aparición para los modales. Se respeta la preferencia del sistema para reducir movimiento. No requiere instalar librerías adicionales.

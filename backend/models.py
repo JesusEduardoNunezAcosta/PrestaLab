@@ -22,6 +22,8 @@ class LoanStatus(str, enum.Enum):
     APPROVED = "APROBADO"
     REJECTED = "RECHAZADO"
     RETURNED = "DEVUELTO"
+    CANCELLED = "CANCELADO"
+    EXPIRED = "EXPIRADO"
 
 class User(Base):
     __tablename__ = "users"
@@ -32,6 +34,7 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     role = Column(String, default=UserRole.STUDENT.value)
     status = Column(String, default=UserStatus.ACTIVE.value)
+    suspension_reason = Column(Text, nullable=True)
     student_id_number = Column(String, nullable=True)
     phone = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
@@ -71,10 +74,40 @@ class Loan(Base):
     request_reason = Column(Text, nullable=True)
     admin_notes = Column(Text, nullable=True)
     
-    # Return evidence and valuation
+    # QR Pickup reservation & verification
+    pickup_code = Column(String, unique=True, index=True, nullable=True)
+    qr_expires_at = Column(DateTime, nullable=True)
+    stock_reserved = Column(Integer, default=0, nullable=False)
+    pickup_verified_at = Column(DateTime, nullable=True)
+
+    # Checkout & Return evidence and valuation
+    checkout_photo_url = Column(String, nullable=True)
+    checkout_notes = Column(Text, nullable=True)
     return_photo_url = Column(String, nullable=True)
     return_rating = Column(Integer, nullable=True) # 1 to 5 stars
     return_comments = Column(Text, nullable=True)
 
     student = relationship("User", back_populates="loans")
     equipment = relationship("Equipment", back_populates="loans")
+
+class ActivityLog(Base):
+    __tablename__ = "activity_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    timestamp = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+    event_type = Column(String, nullable=False)
+    title = Column(String, nullable=False)
+    detail = Column(Text, nullable=False)
+    actor_name = Column(String, nullable=False)
+    actor_role = Column(String, nullable=False)
+    loan_id = Column(Integer, nullable=True)
+    equipment_id = Column(Integer, nullable=True)
+    target_user_id = Column(Integer, nullable=True)
+
+
+class SystemSetting(Base):
+    __tablename__ = "system_settings"
+
+    key = Column(String, primary_key=True, index=True)
+    value = Column(String, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)

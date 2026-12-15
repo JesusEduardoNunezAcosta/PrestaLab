@@ -1,0 +1,49 @@
+{
+  "brand": "PrestaLab",
+  "tagline": "Préstamos de laboratorio, sin fricción",
+  "brief": "Sistema web de gestión y préstamo de equipos de laboratorio (plug & play) para estudiantes, docentes y administradores académicos. Debe proyectar precisión, agilidad, confianza y modernidad.",
+  "adjectives": [
+    "preciso",
+    "ágil",
+    "confiable",
+    "moderno"
+  ],
+  "criteria": "Legible a 16 px en favicon, funcional a un color, libre de clichés recargados y coherente con la interfaz limpia de PrestaLab.",
+  "mockups": [
+    "website",
+    "app-icon",
+    "favicon-tab",
+    "badge",
+    "signage",
+    "readme"
+  ],
+  "nav": [
+    "Equipos",
+    "Préstamos",
+    "Mi cuenta"
+  ],
+  "brand_color": "#0066CC",
+  "greyscale": false,
+  "designer": "Antigravity Design",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "P-Matraz (Final)",
+      "symbol": "../masters/prestalab-symbol-color.svg",
+      "lockup": "../masters/prestalab-horizontal-color.svg",
+      "tile_color": "#0066CC",
+      "idea": "Una P geométrica sólida cuyo hueco interno dibuja un matraz de laboratorio en espacio negativo.",
+      "rationale": [
+        "Une inicial (P) y contexto científico en un solo trazo memorable",
+        "Versión optimizada (small-size cut) para 16–24 px en favicon y barra de navegación",
+        "Tipografía PrestaLab construida 100 % en trazados vectoriales sin dependencias de fuentes"
+      ]
+    }
+  ],
+  "recommendation": "Dirección aprobada: P-Matraz en Azul Laboratorio (#0066CC) y Grafito (#111827), lista para web, escritorio e impresión.",
+  "next_steps": [
+    "Integrar los íconos web en frontend/public/",
+    "Usar el lockup horizontal en la barra de navegación",
+    "Consultar brand/GUIA_DE_MARCA.md para aplicaciones futuras"
+  ]
+}

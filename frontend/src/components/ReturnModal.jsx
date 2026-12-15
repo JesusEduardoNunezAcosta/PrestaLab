@@ -1,38 +1,55 @@
-import React, { useState } from 'react';
-import { Upload, Star, AlertCircle, Check, Camera, UserX, ShieldAlert } from 'lucide-react';
-import { loanService, uploadService } from '../api';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { Star, AlertCircle, ShieldAlert, X } from 'lucide-react';
+import { loanService } from '../api';
+import PhotoCaptureField from './PhotoCaptureField';
 
-export default function ReturnModal({ loan, onClose, onSuccess }) {
+const FALLBACK_IMAGE =
+  'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80';
+
+const RATING_META = {
+  5: { label: 'Excelente — completo y sin detalles', color: 'text-[#1d7a36] dark:text-[#30d158]' },
+  4: { label: 'Buen estado — uso normal', color: 'text-[#0071e3] dark:text-[#0a84ff]' },
+  3: { label: 'Aceptable — requiere limpieza o ajuste', color: 'text-[#b25000] dark:text-[#ff9f0a]' },
+  2: { label: 'Deficiente — accesorio faltante o daño menor', color: 'text-[#b25000] dark:text-[#ff9f0a]' },
+  1: { label: 'Grave — inoperativo o daño severo', color: 'text-[#d70015] dark:text-[#ff453a]' },
+};
+
+const QUICK_OBSERVATIONS = [
+  'Accesorios completos',
+  'Funcionalidad verificada',
+  'Limpio y en estuche',
+  'Falta accesorio o cable',
+  'Daño estético visible',
+];
+
+function ReturnModalForm({ loan, onClose, onSuccess }) {
   const [returnPhotoUrl, setReturnPhotoUrl] = useState('');
   const [returnRating, setReturnRating] = useState(5);
   const [returnComments, setReturnComments] = useState('');
   const [adminNotes, setAdminNotes] = useState('');
   const [shouldBlockStudent, setShouldBlockStudent] = useState(false);
-  
+  const [suspensionReason, setSuspensionReason] = useState('');
+
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const handleFileUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    setUploading(true);
-    setError('');
-    try {
-      const result = await uploadService.uploadFile(file);
-      setReturnPhotoUrl(result.url);
-    } catch (err) {
-      setError('Error al subir la imagen de evidencia.');
-    } finally {
-      setUploading(false);
+  const addQuickObservation = (text) => {
+    if (!returnComments.includes(text)) {
+      setReturnComments((prev) => (prev ? `${prev} · ${text}` : text));
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!returnComments.trim()) {
-      setError('Por favor añade comentarios sobre la evaluación de la devolución.');
+      setError('Añade observaciones sobre el estado en que regresa el equipo.');
+      return;
+    }
+    if (shouldBlockStudent && suspensionReason.trim().length < 4) {
+      setError('Indica el motivo de la sanción (mínimo 4 caracteres).');
       return;
     }
 
@@ -42,15 +59,16 @@ export default function ReturnModal({ loan, onClose, onSuccess }) {
     try {
       await loanService.processReturn(loan.id, {
         return_photo_url: returnPhotoUrl,
-        return_rating: parseInt(returnRating),
+        return_rating: parseInt(returnRating, 10),
         return_comments: returnComments,
-        admin_notes: adminNotes,
+        admin_notes: adminNotes.trim(),
         update_student_status: shouldBlockStudent ? 'blocked' : 'active',
+        ...(shouldBlockStudent ? { suspension_reason: suspensionReason.trim() } : {}),
       });
       onSuccess();
     } catch (err) {
       setError(
-        err.response?.data?.detail || 'Error al procesar la devolución del equipo.'
+        err.response?.data?.detail || 'Error al registrar la devolución del equipo.'
       );
     } finally {
       setSubmitting(false);
@@ -58,183 +76,308 @@ export default function ReturnModal({ loan, onClose, onSuccess }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-md">
-      <div className="bg-white rounded-3xl max-w-xl w-full p-6 md:p-8 space-y-6 shadow-apple-card border border-slate-100 max-h-[90vh] overflow-y-auto">
-        {/* Modal Header */}
-        <div className="flex justify-between items-center pb-4 border-b border-slate-100">
-          <div>
-            <span className="text-xs font-semibold text-blue-600 uppercase">
-              Recepción y Evidencia de Devolución
-            </span>
-            <h3 className="text-xl font-bold text-slate-900 mt-0.5">
-              {loan.equipment.name}
-            </h3>
-            <p className="text-xs text-slate-500">
-              Solicitante: <span className="font-semibold text-slate-700">{loan.student.full_name}</span> ({loan.student.email})
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 text-lg font-bold p-1 rounded-full"
+    <motion.div
+      key={`return-panel-${loan.id}`}
+      initial={{ opacity: 0, scale: 0.96, y: 12 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.96, y: 12 }}
+      transition={{ type: 'spring', bounce: 0, duration: 0.32 }}
+      onClick={(e) => e.stopPropagation()}
+      className="bg-white dark:bg-[#1e2024] rounded-[20px] max-w-2xl w-full p-6 sm:p-7 space-y-5 shadow-2xl border border-black/[0.08] dark:border-white/[0.10] max-h-[92vh] overflow-y-auto my-auto"
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-4 pb-4 border-b border-black/[0.08] dark:border-white/[0.09]">
+        <div>
+          <h3
+            id="return-modal-title"
+            className="text-[19px] font-bold tracking-[-0.02em] text-[#1d1d1f] dark:text-[#f5f5f7]"
           >
-            ✕
-          </button>
+            Registrar devolución
+          </h3>
+          <p className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6] mt-0.5">
+            {loan.equipment.name} · Solicitante:{' '}
+            <strong className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+              {loan.student.full_name}
+            </strong>
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar inspección"
+          className="w-8 h-8 rounded-full bg-[#f2f2f7] hover:bg-[#e5e5ea] dark:bg-[#2c2e35] dark:hover:bg-[#363840] text-[#6e6e73] dark:text-[#a1a1a6] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] flex items-center justify-center shrink-0 pressable"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Side-by-Side Inspection Comparison */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="p-3.5 rounded-2xl bg-[#f5f5f7] dark:bg-[#23252a] border border-black/[0.06] dark:border-white/[0.08] space-y-2.5">
+          <div className="flex items-center justify-between text-[12px]">
+            <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">Estado inicial</span>
+            <span className="font-mono text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
+              {loan.equipment.serial_number || 'Sin serie'}
+            </span>
+          </div>
+          <div className="aspect-[16/10] rounded-xl bg-[#e8e8ed] dark:bg-[#16171a] overflow-hidden border border-black/[0.06] dark:border-white/[0.08]">
+            <img
+              src={loan.equipment.initial_photo_url || FALLBACK_IMAGE}
+              alt="Foto inicial"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <p className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
+            Ubicación:{' '}
+            <span className="text-[#1d1d1f] dark:text-[#f5f5f7] font-medium">
+              {loan.equipment.location}
+            </span>
+          </p>
         </div>
 
-        {/* Initial Condition Preview */}
-        <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-700">Estado Inicial (Entregado al estudiante):</span>
-          </div>
-          <div className="flex items-center space-x-3">
-            <div className="w-16 h-16 rounded-xl bg-slate-200 overflow-hidden flex-shrink-0">
-              <img
-                src={loan.equipment.initial_photo_url || 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80'}
-                alt="Foto inicial"
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <div className="text-xs text-slate-600 space-y-0.5">
-              <p><span className="font-semibold">Nº Serie:</span> {loan.equipment.serial_number || 'N/A'}</p>
-              <p><span className="font-semibold">Ubicación:</span> {loan.equipment.location}</p>
-              <p className="text-slate-500 italic">Comparar el estado actual con la foto de entrega inicial.</p>
-            </div>
-          </div>
-        </div>
+        <div className="p-3.5 rounded-2xl bg-[#f5f5f7] dark:bg-[#23252a] border border-black/[0.06] dark:border-white/[0.08] space-y-2.5 flex flex-col justify-between">
+          <PhotoCaptureField
+            id="return-photo-capture"
+            label="Evidencia de devolución"
+            hint="Cámara o archivo"
+            readyText="Evidencia lista para guardar"
+            value={returnPhotoUrl}
+            onChange={(url) => setReturnPhotoUrl(url || '')}
+            onUploadingChange={setUploading}
+            disabled={submitting}
+          />
 
+          <p className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
+            Documenta el estado físico y accesorios al recibir.
+          </p>
+        </div>
+      </div>
+
+      <AnimatePresence>
         {error && (
-          <div className="p-4 rounded-2xl bg-red-50 border border-red-100 flex items-start space-x-3 text-red-600 text-xs font-medium">
-            <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            role="alert"
+            className="p-3.5 rounded-[12px] bg-[#ffebea] dark:bg-[#ff453a]/15 border border-[#d70015]/20 dark:border-[#ff453a]/30 flex items-start gap-2.5 text-[#d70015] dark:text-[#ff6961] text-[12px] font-medium"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
-          </div>
+          </motion.div>
         )}
+      </AnimatePresence>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* File Upload for Return Evidence */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Foto de Evidencia de Devolución (Estado del Equipo)
-            </label>
-            <div className="border-2 border-dashed border-slate-200 rounded-2xl p-4 text-center hover:bg-slate-50/50 transition-colors">
-              {returnPhotoUrl ? (
-                <div className="relative max-w-xs mx-auto">
-                  <img
-                    src={returnPhotoUrl}
-                    alt="Evidencia devolución"
-                    className="h-36 w-full object-cover rounded-xl shadow-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setReturnPhotoUrl('')}
-                    className="absolute top-2 right-2 bg-slate-900/80 text-white rounded-full p-1 text-xs hover:bg-slate-900"
-                  >
-                    Cambiar
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <Camera className="w-8 h-8 text-slate-400 mx-auto" />
-                  <div className="text-xs text-slate-600">
-                    <label className="cursor-pointer font-semibold text-blue-600 hover:underline">
-                      Subir foto de evidencia
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleFileUpload}
-                        className="hidden"
-                      />
-                    </label>
-                  </div>
-                  <p className="text-[10px] text-slate-400">PNG, JPG, WEBP hasta 10MB</p>
-                </div>
-              )}
-              {uploading && <p className="text-xs text-blue-600 mt-2 font-medium">Cargando imagen...</p>}
-            </div>
-          </div>
-
-          {/* Rating */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Calificación del Estado de Entrega (1 a 5)
-            </label>
-            <div className="flex items-center space-x-2">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Star Rating */}
+        <div className="p-3.5 rounded-2xl bg-[#f5f5f7] dark:bg-[#23252a] border border-black/[0.06] dark:border-white/[0.08] space-y-2">
+          <span className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+            Calificación de recepción
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              className="flex items-center gap-1"
+              role="radiogroup"
+              aria-label="Calificación del 1 al 5"
+            >
               {[1, 2, 3, 4, 5].map((star) => (
                 <button
                   type="button"
                   key={star}
+                  aria-label={`${star} ${star === 1 ? 'estrella' : 'estrellas'}`}
+                  aria-checked={returnRating === star}
+                  role="radio"
                   onClick={() => setReturnRating(star)}
-                  className="p-1 focus:outline-none transition-transform active:scale-125"
+                  className="p-1 rounded-[8px] pressable"
                 >
                   <Star
-                    className={`w-7 h-7 ${
+                    className={`w-6 h-6 transition-colors ${
                       star <= returnRating
-                        ? 'text-amber-400 fill-amber-400'
-                        : 'text-slate-200'
+                        ? 'text-[#d97706] dark:text-[#ff9f0a] fill-[#d97706] dark:fill-[#ff9f0a]'
+                        : 'text-[#d1d1d6] dark:text-[#48484a] hover:text-[#aeaeb2]'
                     }`}
                   />
                 </button>
               ))}
-              <span className="text-xs font-semibold text-slate-600 ml-2">
-                {returnRating === 5 && 'Excelentes condiciones'}
-                {returnRating === 4 && 'Buen estado'}
-                {returnRating === 3 && 'Detalles menores / Sucio'}
-                {returnRating === 2 && 'Daño leve o incompleto'}
-                {returnRating === 1 && 'Daño grave / Inoperativo'}
-              </span>
             </div>
+            <span className={`text-[12px] font-medium ${RATING_META[returnRating].color}`}>
+              {RATING_META[returnRating].label}
+            </span>
           </div>
+        </div>
 
-          {/* Comments */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Observaciones y Comentarios de Devolución
-            </label>
-            <textarea
-              rows="3"
-              required
-              placeholder="Indique las condiciones exactas en que regresa el equipo, accesorios completos, funcionalidad..."
-              value={returnComments}
-              onChange={(e) => setReturnComments(e.target.value)}
-              className="w-full p-3 text-sm bg-slate-50 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-            ></textarea>
+        {/* Comments */}
+        <div>
+          <label
+            htmlFor="return-comments"
+            className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7] mb-1.5"
+          >
+            Observaciones de entrega
+          </label>
+          <div className="flex flex-wrap gap-1.5 mb-2">
+            {QUICK_OBSERVATIONS.map((obs) => (
+              <button
+                type="button"
+                key={obs}
+                onClick={() => addQuickObservation(obs)}
+                className="text-[11px] font-medium px-2.5 py-1 bg-[#f2f2f7] hover:bg-[#e5e5ea] dark:bg-[#23252a] dark:hover:bg-[#2c2e35] text-[#1d1d1f] dark:text-[#f5f5f7] rounded-full pressable"
+              >
+                {obs}
+              </button>
+            ))}
           </div>
+          <textarea
+            id="return-comments"
+            rows="3"
+            required
+            placeholder="Describe el estado funcional, accesorios recibidos y observaciones..."
+            value={returnComments}
+            onChange={(e) => setReturnComments(e.target.value)}
+            className="w-full p-3 text-[13px] bg-[#f5f5f7] dark:bg-[#23252a] rounded-[10px] border border-transparent focus:bg-white dark:focus:bg-[#16171a] focus:border-[#0071e3] dark:focus:border-[#0a84ff] focus:outline-none focus:ring-4 focus:ring-[#0071e3]/12 dark:focus:ring-[#0a84ff]/20 text-[#1d1d1f] dark:text-[#f5f5f7] placeholder-[#86868b] dark:placeholder-[#8e8e93] leading-relaxed transition-colors"
+          />
+        </div>
 
-          {/* Block Student Option */}
-          <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 flex items-start space-x-3">
-            <input
-              type="checkbox"
-              id="blockStudent"
-              checked={shouldBlockStudent}
-              onChange={(e) => setShouldBlockStudent(e.target.checked)}
-              className="mt-1 h-4 h-4 text-red-600 rounded border-amber-300 focus:ring-red-500"
-            />
-            <label htmlFor="blockStudent" className="text-xs text-amber-900 cursor-pointer select-none">
-              <span className="font-bold block flex items-center gap-1 text-red-700">
-                <ShieldAlert className="w-3.5 h-3.5" /> Sancionar / Bloquear Estudiante
-              </span>
-              Marcar al estudiante como sancionado para evitar futuros préstamos automáticamente debido a mal manejo, entrega fuera de tiempo o daños.
-            </label>
-          </div>
+        {/* Optional Admin Notes */}
+        <div>
+          <label
+            htmlFor="return-admin-notes"
+            className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7] mb-1.5"
+          >
+            Notas internas (opcional)
+          </label>
+          <input
+            id="return-admin-notes"
+            type="text"
+            placeholder="Ej. Requiere recalibración antes del próximo préstamo"
+            value={adminNotes}
+            onChange={(e) => setAdminNotes(e.target.value)}
+            className="w-full h-10 px-3 text-[13px] bg-[#f5f5f7] dark:bg-[#23252a] rounded-[10px] border border-transparent focus:bg-white dark:focus:bg-[#16171a] focus:border-[#0071e3] dark:focus:border-[#0a84ff] focus:outline-none focus:ring-4 focus:ring-[#0071e3]/12 dark:focus:ring-[#0a84ff]/20 text-[#1d1d1f] dark:text-[#f5f5f7] placeholder-[#86868b] dark:placeholder-[#8e8e93] transition-colors"
+          />
+        </div>
 
-          {/* Submit Actions */}
-          <div className="flex justify-end space-x-3 pt-4 border-t border-slate-100">
+        {/* Block Student Toggle */}
+        <div
+          className={`p-3.5 rounded-2xl border transition-colors ${
+            shouldBlockStudent
+              ? 'bg-[#ffebea] dark:bg-[#ff453a]/14 border-[#d70015]/25 dark:border-[#ff453a]/30'
+              : 'bg-[#f5f5f7] dark:bg-[#23252a] border-black/[0.06] dark:border-white/[0.08]'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-0.5">
+              <p className="text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] flex items-center gap-1.5">
+                <ShieldAlert
+                  className={`w-4 h-4 ${
+                    shouldBlockStudent
+                      ? 'text-[#d70015] dark:text-[#ff453a]'
+                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                  }`}
+                />
+                <span>Sancionar cuenta del estudiante</span>
+              </p>
+              <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6] leading-relaxed">
+                Bloquea futuras solicitudes de préstamo por daño o incumplimiento grave.
+              </p>
+            </div>
             <button
               type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-2xl bg-slate-100 text-slate-700 text-xs font-medium hover:bg-slate-200"
+              role="switch"
+              aria-checked={shouldBlockStudent}
+              aria-label="Sancionar cuenta del estudiante"
+              onClick={() => setShouldBlockStudent((prev) => !prev)}
+              className={`relative inline-flex h-[24px] w-[42px] shrink-0 rounded-full transition-colors duration-200 pressable ${
+                shouldBlockStudent
+                  ? 'bg-[#d70015] dark:bg-[#ff453a]'
+                  : 'bg-black/[0.20] dark:bg-white/[0.22]'
+              }`}
             >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-md transition-all disabled:opacity-50"
-            >
-              {submitting ? 'Procesando...' : 'Completar Devolución'}
+              <span
+                className={`inline-block h-[20px] w-[20px] rounded-full bg-white shadow-sm transform transition-transform duration-200 mt-[2px] ${
+                  shouldBlockStudent ? 'translate-x-[20px]' : 'translate-x-[2px]'
+                }`}
+              />
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+
+          {shouldBlockStudent && (
+            <div className="mt-3 pt-3 border-t border-[#d70015]/20 dark:border-[#ff453a]/25">
+              <label
+                htmlFor="return-suspension-reason"
+                className="block text-[12px] font-medium text-[#d70015] dark:text-[#ff6961] mb-1.5"
+              >
+                Motivo de la sanción
+              </label>
+              <input
+                id="return-suspension-reason"
+                type="text"
+                required={shouldBlockStudent}
+                placeholder="Ej. Entrega con componente faltante o daño en sonda"
+                value={suspensionReason}
+                onChange={(e) => setSuspensionReason(e.target.value)}
+                className="w-full h-10 px-3 text-[13px] bg-white dark:bg-[#16171a] rounded-[10px] border border-[#d70015]/30 dark:border-[#ff453a]/40 focus:outline-none focus:border-[#d70015] dark:focus:border-[#ff453a] text-[#1d1d1f] dark:text-[#f5f5f7] placeholder-[#86868b] dark:placeholder-[#8e8e93]"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-black/[0.08] dark:border-white/[0.09]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 px-4 rounded-[10px] bg-[#f2f2f7] hover:bg-[#e5e5ea] dark:bg-[#2c2e35] dark:hover:bg-[#363840] text-[#1d1d1f] dark:text-[#f5f5f7] text-[13px] font-medium pressable"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={submitting || uploading}
+            className="h-10 px-5 rounded-[10px] bg-[#1d7a36] hover:bg-[#19692e] dark:bg-[#28a745] dark:hover:bg-[#30b850] text-white text-[13px] font-medium pressable disabled:opacity-50"
+          >
+            {submitting ? 'Guardando...' : 'Completar devolución'}
+          </button>
+        </div>
+      </form>
+    </motion.div>
+  );
+}
+
+export default function ReturnModal({ loan, onClose, onSuccess }) {
+  useEffect(() => {
+    if (!loan) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [loan, onClose]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <AnimatePresence>
+      {loan && (
+        <motion.div
+          key="return-scrim"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/35 dark:bg-black/60 backdrop-blur-sm apple-scrim overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="return-modal-title"
+        >
+          <ReturnModalForm
+            key={loan.id}
+            loan={loan}
+            onClose={onClose}
+            onSuccess={onSuccess}
+          />
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
   );
 }

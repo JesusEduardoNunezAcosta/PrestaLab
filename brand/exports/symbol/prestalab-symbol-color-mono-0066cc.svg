@@ -1,0 +1,27 @@
+<svg fill="#0066cc" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title"><title>PrestaLab</title>
+  <title id="title">PrestaLab — Símbolo</title>
+  <g id="symbol">
+    <path fill="#0066cc" fill-rule="evenodd" d="
+      M 56 24
+      H 142
+      A 66 66 0 0 1 142 156
+      H 100
+      V 224
+      A 8 8 0 0 1 92 232
+      H 56
+      A 8 8 0 0 1 48 224
+      V 32
+      A 8 8 0 0 1 56 24
+      Z
+      M 124 52
+      H 144
+      V 74
+      L 167 114
+      A 8 8 0 0 1 160 126
+      H 108
+      A 8 8 0 0 1 101 114
+      L 124 74
+      Z
+    "/>
+  </g>
+</svg>

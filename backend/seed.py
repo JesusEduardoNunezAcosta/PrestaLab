@@ -1,7 +1,11 @@
 import os
 import sys
+from dotenv import load_dotenv
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(ROOT_DIR)
+load_dotenv(os.path.join(ROOT_DIR, ".env"))
+load_dotenv()
 
 from backend import database, models, auth
 
@@ -9,34 +13,47 @@ def seed_database():
     models.Base.metadata.create_all(bind=database.engine)
     db = database.SessionLocal()
 
+    demo_mode = os.environ.get("DEMO_MODE", "false").strip().lower() == "true"
+    admin_password = os.environ.get("INITIAL_ADMIN_PASSWORD", "").strip()
+    student_password = os.environ.get("INITIAL_STUDENT_PASSWORD", "").strip()
+
+    if not admin_password and demo_mode:
+        admin_password = "admin123"
+    if not student_password and demo_mode:
+        student_password = "estudiante123"
+
     # Check if admin already exists
     admin = db.query(models.User).filter(models.User.email == "admin@lab.edu").first()
     if not admin:
+        if not admin_password:
+            raise RuntimeError(
+                "Define INITIAL_ADMIN_PASSWORD en el entorno o activa DEMO_MODE=true para sembrar el administrador inicial."
+            )
         admin_user = models.User(
             full_name="Dra. Elena Rostova (Administradora)",
             email="admin@lab.edu",
-            hashed_password=auth.get_password_hash("admin123"),
+            hashed_password=auth.get_password_hash(admin_password),
             role=models.UserRole.ADMIN.value,
             status=models.UserStatus.ACTIVE.value,
             phone="+52 555 123 4567"
         )
         db.add(admin_user)
-        print("Creado usuario Administrador: admin@lab.edu / admin123")
+        print("Creado usuario Administrador: admin@lab.edu")
 
     # Check if sample student exists
     student = db.query(models.User).filter(models.User.email == "estudiante@lab.edu").first()
-    if not student:
+    if not student and student_password:
         student_user = models.User(
             full_name="Carlos Mendoza",
             email="estudiante@lab.edu",
-            hashed_password=auth.get_password_hash("estudiante123"),
+            hashed_password=auth.get_password_hash(student_password),
             role=models.UserRole.STUDENT.value,
             status=models.UserStatus.ACTIVE.value,
             student_id_number="A01708892",
             phone="+52 555 987 6543"
         )
         db.add(student_user)
-        print("Creado usuario Estudiante: estudiante@lab.edu / estudiante123")
+        print("Creado usuario Estudiante: estudiante@lab.edu")
 
     db.commit()
 

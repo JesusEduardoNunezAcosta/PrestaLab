@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>PrestaLab</title><rect width="256" height="256" rx="57.6" fill="#0066CC"/><g transform="translate(33.19 33.92) scale(0.735)" fill="#ffffff">
+  <title id="title">PrestaLab — Símbolo (tamaño pequeño 16-24 px)</title>
+  <g id="symbol">
+    <!-- Small-size optical cut: wider flask neck & base, slightly bolder outer footprint -->
+    <path fill="#ffffff" fill-rule="evenodd" d="
+      M 52 20
+      H 144
+      A 70 70 0 0 1 144 160
+      H 102
+      V 228
+      A 8 8 0 0 1 94 236
+      H 52
+      A 8 8 0 0 1 44 228
+      V 28
+      A 8 8 0 0 1 52 20
+      Z
+      M 120 46
+      H 148
+      V 72
+      L 174 117
+      A 8 8 0 0 1 167 129
+      H 101
+      A 8 8 0 0 1 94 117
+      L 120 72
+      Z
+    "/>
+  </g>
+</g></svg>
