@@ -534,9 +534,11 @@ def seed_database():
                 if existing.career_id is None:
                     existing.career_id = career.id
                 # Ensure legacy admin@lab.edu aligns with Software if upgrading from single-career seed
-                if u_data["email"] == "admin@lab.edu" and existing.career_id != career.id:
-                    existing.career_id = career.id
-                    existing.full_name = u_data["full_name"]
+                if u_data["email"] == "admin@lab.edu":
+                    if existing.career_id != career.id:
+                        existing.career_id = career.id
+                    if existing.full_name == "Dra. Elena Rostova (Administradora)":
+                        existing.full_name = u_data["full_name"]
 
         # Any other registered users without career_id fall back to default Software career
         db.flush()

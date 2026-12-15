@@ -47,6 +47,7 @@ export default function Catalog({
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [sortBy, setSortBy] = useState('name');
   const [selectedEquipment, setSelectedEquipment] = useState(null);
+  const isAdmin = user?.role === 'admin';
   const searchInputRef = useRef(null);
 
   useEffect(() => {
@@ -484,20 +485,22 @@ export default function Catalog({
                     onClick={() => setSelectedEquipment(item)}
                     className="flex-1 h-9 px-3 bg-[#f2f2f7] hover:bg-[#e5e5ea] dark:bg-[#23252a] dark:hover:bg-[#2c2e35] text-[#1d1d1f] dark:text-[#f5f5f7] font-medium text-[13px] rounded-[10px] pressable"
                   >
-                    Detalles
+                    {isAdmin ? 'Ver ficha técnica' : 'Detalles'}
                   </button>
 
-                  <button
-                    type="button"
-                    disabled={!isAvailable || user?.status === 'blocked'}
-                    onClick={() => onRequestLoan(item)}
-                    className="flex-1 h-9 px-3 bg-[#0071e3] hover:bg-[#0077ed] dark:bg-[#0a84ff] dark:hover:bg-[#2b96ff] disabled:bg-[#e5e5ea] dark:disabled:bg-[#23252a] disabled:text-[#86868b] dark:disabled:text-[#6e6e73] text-white font-medium text-[13px] rounded-[10px] pressable inline-flex items-center justify-center gap-1"
-                  >
-                    <span>Solicitar</span>
-                    {isAvailable && user?.status !== 'blocked' && (
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    )}
-                  </button>
+                  {!isAdmin && (
+                    <button
+                      type="button"
+                      disabled={!isAvailable || user?.status === 'blocked'}
+                      onClick={() => onRequestLoan(item)}
+                      className="flex-1 h-9 px-3 bg-[#0071e3] hover:bg-[#0077ed] dark:bg-[#0a84ff] dark:hover:bg-[#2b96ff] disabled:bg-[#e5e5ea] dark:disabled:bg-[#23252a] disabled:text-[#86868b] dark:disabled:text-[#6e6e73] text-white font-medium text-[13px] rounded-[10px] pressable inline-flex items-center justify-center gap-1"
+                    >
+                      <span>Solicitar</span>
+                      {isAvailable && user?.status !== 'blocked' && (
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
                 </div>
               </article>
             );
@@ -711,19 +714,35 @@ export default function Catalog({
                     >
                       Cerrar
                     </button>
-                    <button
-                      type="button"
-                      disabled={selectedEquipment.available_quantity <= 0 || user?.status === 'blocked'}
-                      onClick={() => {
-                        const eq = selectedEquipment;
-                        setSelectedEquipment(null);
-                        onRequestLoan(eq);
-                      }}
-                      className="h-10 px-5 rounded-[10px] bg-[#0071e3] hover:bg-[#0077ed] dark:bg-[#0a84ff] dark:hover:bg-[#2b96ff] disabled:bg-[#e5e5ea] dark:disabled:bg-[#23252a] disabled:text-[#86868b] dark:disabled:text-[#6e6e73] text-white text-[13px] font-medium pressable inline-flex items-center gap-1.5"
-                    >
-                      <span>Solicitar préstamo</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    {isAdmin ? (
+                      onAddNewEquipment && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedEquipment(null);
+                            onAddNewEquipment();
+                          }}
+                          className="h-10 px-5 rounded-[10px] bg-[#0071e3] hover:bg-[#0077ed] dark:bg-[#0a84ff] dark:hover:bg-[#2b96ff] text-white text-[13px] font-medium pressable inline-flex items-center gap-1.5"
+                        >
+                          <span>Gestionar en inventario</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={selectedEquipment.available_quantity <= 0 || user?.status === 'blocked'}
+                        onClick={() => {
+                          const eq = selectedEquipment;
+                          setSelectedEquipment(null);
+                          onRequestLoan(eq);
+                        }}
+                        className="h-10 px-5 rounded-[10px] bg-[#0071e3] hover:bg-[#0077ed] dark:bg-[#0a84ff] dark:hover:bg-[#2b96ff] disabled:bg-[#e5e5ea] dark:disabled:bg-[#23252a] disabled:text-[#86868b] dark:disabled:text-[#6e6e73] text-white text-[13px] font-medium pressable inline-flex items-center gap-1.5"
+                      >
+                        <span>Solicitar préstamo</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </motion.aside>
               </motion.div>

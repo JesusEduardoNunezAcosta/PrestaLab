@@ -28,7 +28,7 @@ from PIL import Image, UnidentifiedImageError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
-from sqlalchemy import func, or_, text
+from sqlalchemy import case, func, or_, text
 from sqlalchemy.orm import Session
 
 # Load .env before importing auth so JWT_SECRET_KEY is present
@@ -229,9 +229,12 @@ def _restore_equipment_stock(
 ) -> Optional[models.Equipment]:
     db.query(models.Equipment).filter(models.Equipment.id == equipment_id).update(
         {
-            models.Equipment.available_quantity: func.min(
-                models.Equipment.total_quantity,
-                models.Equipment.available_quantity + quantity,
+            models.Equipment.available_quantity: case(
+                (
+                    models.Equipment.available_quantity + quantity > models.Equipment.total_quantity,
+                    models.Equipment.total_quantity,
+                ),
+                else_=models.Equipment.available_quantity + quantity,
             )
         },
         synchronize_session="fetch",
@@ -374,6 +377,15 @@ async def lifespan(_app: FastAPI):
             .first()
             is not None
         )
+        legacy_admin_name = (
+            db.query(models.User)
+            .filter(
+                models.User.email == "admin@lab.edu",
+                models.User.full_name == "Dra. Elena Rostova (Administradora)",
+            )
+            .first()
+            is not None
+        )
         needs_seed = (
             db.query(models.Career).count() < 5
             or db.query(models.User).count() == 0
@@ -381,6 +393,7 @@ async def lifespan(_app: FastAPI):
             or db.query(models.Equipment).filter(models.Equipment.career_id.is_(None)).count() > 0
             or db.query(models.User).filter(models.User.career_id.is_(None)).count() > 0
             or misassigned_legacy
+            or legacy_admin_name
         )
         if auto_seed and needs_seed:
             if is_demo_mode() or os.environ.get("INITIAL_ADMIN_PASSWORD", "").strip():
@@ -968,6 +981,12 @@ def request_loan(
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(auth.get_current_user),
 ):
+    if current_user.role != models.UserRole.STUDENT.value:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo las cuentas de estudiante pueden solicitar préstamos de equipo.",
+        )
+
     _schedule_broadcasts(background_tasks, expire_overdue_reservations(db))
 
     eq = db.query(models.Equipment).filter(models.Equipment.id == loan_data.equipment_id).first()
@@ -1245,6 +1264,11 @@ def update_loan_status(
         )
 
     if new_status == models.LoanStatus.APPROVED.value:
+        if loan.pickup_code:
+            raise HTTPException(
+                status_code=400,
+                detail="Para aprobar esta solicitud debes escanear el código QR o ingresar el código de pedido del estudiante.",
+            )
         if loan.stock_reserved == 0:
             updated_rows = (
                 db.query(models.Equipment)

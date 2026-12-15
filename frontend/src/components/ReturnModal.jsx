@@ -5,8 +5,7 @@ import { Star, AlertCircle, ShieldAlert, X } from 'lucide-react';
 import { loanService } from '../api';
 import PhotoCaptureField from './PhotoCaptureField';
 
-const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80';
+const FALLBACK_IMAGE = '/media/equipment/osciloscopio-tektronix.jpg';
 
 const RATING_META = {
   5: { label: 'Excelente — completo y sin detalles', color: 'text-[#1d7a36] dark:text-[#30d158]' },
@@ -58,11 +57,11 @@ function ReturnModalForm({ loan, onClose, onSuccess }) {
 
     try {
       await loanService.processReturn(loan.id, {
-        return_photo_url: returnPhotoUrl,
+        return_photo_url: returnPhotoUrl || null,
         return_rating: parseInt(returnRating, 10),
-        return_comments: returnComments,
-        admin_notes: adminNotes.trim(),
-        update_student_status: shouldBlockStudent ? 'blocked' : 'active',
+        return_comments: returnComments.trim(),
+        admin_notes: adminNotes.trim() || null,
+        update_student_status: shouldBlockStudent ? 'blocked' : null,
         ...(shouldBlockStudent ? { suspension_reason: suspensionReason.trim() } : {}),
       });
       onSuccess();
@@ -256,6 +255,7 @@ function ReturnModalForm({ loan, onClose, onSuccess }) {
         </div>
 
         {/* Block Student Toggle */}
+        {loan.student?.role !== 'admin' && (
         <div
           className={`p-3.5 rounded-2xl border transition-colors ${
             shouldBlockStudent
@@ -319,6 +319,7 @@ function ReturnModalForm({ loan, onClose, onSuccess }) {
             </div>
           )}
         </div>
+        )}
 
         {/* Actions */}
         <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-black/[0.08] dark:border-white/[0.09]">

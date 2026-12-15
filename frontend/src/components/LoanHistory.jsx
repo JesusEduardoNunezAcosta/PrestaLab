@@ -524,7 +524,7 @@ export default function LoanHistory({
                                 <span className="flex items-center gap-2">
                                   {loan.pickup_code && (
                                     <span className="font-mono font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                                      {loan.pickup_code}
+                                      {isAdmin ? 'Requiere escaneo QR' : loan.pickup_code}
                                     </span>
                                   )}
                                   {qrCountdown?.hasExpiry && (
@@ -678,25 +678,27 @@ export default function LoanHistory({
                     {isAdmin ? (
                       <div className="w-full space-y-2 mt-auto">
                         {loan.status === 'PENDIENTE' && (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isUpdating || Boolean(qrCountdown?.isExpired)}
-                              onClick={() => handleStatusChange(loan.id, 'APROBADO')}
-                              title="Aprobación directa de contingencia"
-                              className="flex-1 h-9 px-3 bg-[#1d7a36] hover:bg-[#19692e] dark:bg-[#28a745] dark:hover:bg-[#30b850] text-white font-medium text-[12px] rounded-[10px] inline-flex items-center justify-center gap-1 pressable disabled:opacity-50"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              <span>{isUpdating ? '...' : 'Aprobar'}</span>
-                            </button>
+                          <div className="space-y-2">
+                            {onOpenQrScanner && (
+                              <button
+                                type="button"
+                                disabled={isUpdating || Boolean(qrCountdown?.isExpired)}
+                                onClick={onOpenQrScanner}
+                                title="Escanear QR o ingresar código de pedido del estudiante"
+                                className="w-full h-9 px-3 bg-[#0071e3] hover:bg-[#0077ed] dark:bg-[#0a84ff] dark:hover:bg-[#2b96ff] text-white font-medium text-[12px] rounded-[10px] inline-flex items-center justify-center gap-1.5 pressable disabled:opacity-50"
+                              >
+                                <QrCode className="w-3.5 h-3.5" />
+                                <span>Validar QR / Código</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={isUpdating}
                               onClick={() => handleStatusChange(loan.id, 'RECHAZADO')}
-                              className="flex-1 h-9 px-3 bg-[#ffebea] hover:bg-[#ffd8d6] dark:bg-[#ff453a]/16 dark:hover:bg-[#ff453a]/24 text-[#d70015] dark:text-[#ff6961] font-medium text-[12px] rounded-[10px] inline-flex items-center justify-center gap-1 pressable disabled:opacity-50"
+                              className="w-full h-9 px-3 bg-[#ffebea] hover:bg-[#ffd8d6] dark:bg-[#ff453a]/16 dark:hover:bg-[#ff453a]/24 text-[#d70015] dark:text-[#ff6961] font-medium text-[12px] rounded-[10px] inline-flex items-center justify-center gap-1 pressable disabled:opacity-50"
                             >
                               <X className="w-3.5 h-3.5" />
-                              <span>Rechazar</span>
+                              <span>{isUpdating ? '...' : 'Rechazar'}</span>
                             </button>
                           </div>
                         )}

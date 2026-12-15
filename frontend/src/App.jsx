@@ -392,25 +392,27 @@ export default function App() {
               </div>
             </footer>
 
-            {/* Request Loan Modal (portal + AnimatePresence inside) */}
-            <LoanModal
-              equipment={selectedForLoan}
-              qrExpireMinutes={pickupSettings.qr_expire_minutes}
-              onClose={() => setSelectedForLoan(null)}
-              onSuccess={(createdLoan) => {
-                setSelectedForLoan(null);
-                refreshData();
-                setActiveTab('my-loans');
-                if (createdLoan) {
-                  setActiveQrLoanData(createdLoan);
-                }
-                showToast(
-                  'success',
-                  'Pase QR generado',
-                  `Acude al laboratorio en los próximos ${pickupSettings.qr_expire_minutes} minutos para escanear tu código.`
-                );
-              }}
-            />
+            {/* Request Loan Modal (students only) */}
+            {user.role !== 'admin' && (
+              <LoanModal
+                equipment={selectedForLoan}
+                qrExpireMinutes={pickupSettings.qr_expire_minutes}
+                onClose={() => setSelectedForLoan(null)}
+                onSuccess={(createdLoan) => {
+                  setSelectedForLoan(null);
+                  refreshData();
+                  setActiveTab('my-loans');
+                  if (createdLoan) {
+                    setActiveQrLoanData(createdLoan);
+                  }
+                  showToast(
+                    'success',
+                    'Pase QR generado',
+                    `Acude al laboratorio en los próximos ${pickupSettings.qr_expire_minutes} minutos para escanear tu código.`
+                  );
+                }}
+              />
+            )}
 
             {/* Student QR Pickup Pass Modal */}
             <QrPassModal
