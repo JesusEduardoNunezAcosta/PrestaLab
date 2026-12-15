@@ -9,20 +9,31 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
+  GraduationCap,
   Pause,
   Play,
   Sun,
   Moon,
 } from 'lucide-react';
-import { authService } from '../api';
+import { authService, careerService } from '../api';
 import prestalabStackedLogo from '../assets/brand/prestalab-stacked-color.svg';
 import prestalabStackedLogoWhite from '../assets/brand/prestalab-stacked-white.svg';
 
 const DEMO_ENABLED = import.meta.env.VITE_ENABLE_DEMO === 'true';
 
+const FALLBACK_CAREERS = [
+  { id: 1, slug: 'software', name: 'Ingeniería de Software', short_name: 'Software', code: 'ISW' },
+  { id: 2, slug: 'electronica', name: 'Ingeniería Electrónica', short_name: 'Electrónica', code: 'IEL' },
+  { id: 3, slug: 'quimica', name: 'Química y Biotecnología', short_name: 'Química', code: 'QBT' },
+  { id: 4, slug: 'medicina', name: 'Medicina y Biología', short_name: 'Medicina', code: 'MED' },
+  { id: 5, slug: 'audiovisual', name: 'Producción Audiovisual y Diseño', short_name: 'Audiovisual', code: 'PAD' },
+];
+
 export default function AuthModal({ onLoginSuccess, isDark = false, toggleTheme }) {
   const [isRegister, setIsRegister] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [careers, setCareers] = useState(FALLBACK_CAREERS);
+  const [demoCareerSlug, setDemoCareerSlug] = useState('software');
   const [isVideoPaused, setIsVideoPaused] = useState(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
       return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -37,9 +48,33 @@ export default function AuthModal({ onLoginSuccess, isDark = false, toggleTheme 
     full_name: '',
     student_id_number: '',
     phone: '',
+    career_id: 1,
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    careerService
+      .getAll()
+      .then((list) => {
+        if (cancelled || !Array.isArray(list) || list.length === 0) return;
+        setCareers(list);
+        setFormData((prev) => ({
+          ...prev,
+          career_id: list.some((c) => c.id === Number(prev.career_id)) ? prev.career_id : list[0].id,
+        }));
+        setDemoCareerSlug((prev) =>
+          list.some((c) => c.slug === prev) ? prev : list[0].slug
+        );
+      })
+      .catch(() => {
+        // Keep fallback career list if server is waking up
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -67,7 +102,10 @@ export default function AuthModal({ onLoginSuccess, isDark = false, toggleTheme 
 
     try {
       if (isRegister) {
-        await authService.register(formData);
+        await authService.register({
+          ...formData,
+          career_id: Number(formData.career_id),
+        });
       }
       const loginRes = await authService.login(formData.email, formData.password);
       onLoginSuccess(loginRes);
@@ -86,7 +124,7 @@ export default function AuthModal({ onLoginSuccess, isDark = false, toggleTheme 
     setLoading(true);
 
     try {
-      const loginRes = await authService.demoLogin(role);
+      const loginRes = await authService.demoLogin(role, demoCareerSlug);
       onLoginSuccess(loginRes);
     } catch (err) {
       setError(
@@ -267,6 +305,33 @@ export default function AuthModal({ onLoginSuccess, isDark = false, toggleTheme 
 
               <div>
                 <label
+                  htmlFor="auth-career"
+                  className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7] mb-1.5"
+                >
+                  Carrera asignada
+                </label>
+                <div className="relative">
+                  <GraduationCap className="w-4 h-4 text-[#86868b] dark:text-[#8e8e93] absolute left-3.5 top-3 pointer-events-none" />
+                  <select
+                    id="auth-career"
+                    required
+                    value={formData.career_id}
+                    onChange={(e) =>
+                      setFormData({ ...formData, career_id: Number(e.target.value) })
+                    }
+                    className="w-full h-10 pl-10 pr-3.5 text-[14px] bg-[#f5f5f7] dark:bg-[#23252a] rounded-[10px] border border-transparent focus:bg-white dark:focus:bg-[#1c1e22] focus:border-[#0071e3] dark:focus:border-[#0a84ff] focus:outline-none focus:ring-4 focus:ring-[#0071e3]/12 dark:focus:ring-[#0a84ff]/20 text-[#1d1d1f] dark:text-[#f5f5f7] transition-colors"
+                  >
+                    {careers.map((career) => (
+                      <option key={career.id} value={career.id}>
+                        {career.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label
                   htmlFor="auth-student-id"
                   className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7] mb-1.5"
                 >
@@ -372,10 +437,34 @@ export default function AuthModal({ onLoginSuccess, isDark = false, toggleTheme 
 
         {/* Demo Quick Access */}
         {!isRegister && DEMO_ENABLED && (
-          <div className="mt-6 pt-5 border-t border-black/[0.08] dark:border-white/[0.10]">
-            <p className="text-[11px] font-medium text-center text-[#6e6e73] dark:text-[#a1a1a6] mb-3">
-              Cuentas de demostración
-            </p>
+          <div className="mt-6 pt-5 border-t border-black/[0.08] dark:border-white/[0.10] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="demo-career-select"
+                className="text-[11px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]"
+              >
+                Demostración por carrera
+              </label>
+              <span className="text-[10.5px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
+                {careers.find((c) => c.slug === demoCareerSlug)?.code || 'ISW'}
+              </span>
+            </div>
+            <div className="relative">
+              <GraduationCap className="w-4 h-4 text-[#86868b] dark:text-[#8e8e93] absolute left-3 top-2.5 pointer-events-none" />
+              <select
+                id="demo-career-select"
+                disabled={loading}
+                value={demoCareerSlug}
+                onChange={(e) => setDemoCareerSlug(e.target.value)}
+                className="w-full h-9 pl-9 pr-3 text-[13px] font-medium bg-[#f2f2f7] dark:bg-[#23252a] rounded-[9px] border border-black/[0.06] dark:border-white/[0.10] focus:border-[#0071e3] dark:focus:border-[#0a84ff] focus:outline-none text-[#1d1d1f] dark:text-[#f5f5f7] transition-colors"
+              >
+                {careers.map((career) => (
+                  <option key={career.slug} value={career.slug}>
+                    {career.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"

@@ -26,8 +26,7 @@ import {
 } from '../utils/dateFormat';
 import PhotoCaptureField from './PhotoCaptureField';
 
-const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80';
+const FALLBACK_IMAGE = '/media/equipment/osciloscopio-tektronix.jpg';
 
 function extractCodeInput(raw) {
   const cleaned = String(raw || '').trim().toUpperCase();
@@ -44,6 +43,7 @@ export default function AdminQrScannerModal({
   showToast,
   pickupSettings,
   onSettingsUpdated,
+  user,
 }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -435,6 +435,7 @@ export default function AdminQrScannerModal({
                     Validar entrega por QR o código
                   </h3>
                   <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6] truncate">
+                    {user?.career_short_name ? `${user.career_short_name} · ` : ''}
                     Cámara web, lector QR USB/Bluetooth o captura manual
                   </p>
                 </div>

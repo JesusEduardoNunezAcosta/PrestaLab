@@ -25,6 +25,20 @@ class LoanStatus(str, enum.Enum):
     CANCELLED = "CANCELADO"
     EXPIRED = "EXPIRADO"
 
+class Career(Base):
+    __tablename__ = "careers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    slug = Column(String, unique=True, index=True, nullable=False)
+    name = Column(String, unique=True, nullable=False)
+    short_name = Column(String, nullable=False)
+    code = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+
+    users = relationship("User", back_populates="career")
+    equipment = relationship("Equipment", back_populates="career")
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -37,8 +51,10 @@ class User(Base):
     suspension_reason = Column(Text, nullable=True)
     student_id_number = Column(String, nullable=True)
     phone = Column(String, nullable=True)
+    career_id = Column(Integer, ForeignKey("careers.id"), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
+    career = relationship("Career", back_populates="users")
     loans = relationship("Loan", back_populates="student")
 
 class Equipment(Base):
@@ -55,8 +71,10 @@ class Equipment(Base):
     description = Column(Text, nullable=False)
     specifications = Column(Text, nullable=True)
     initial_photo_url = Column(String, nullable=True)
+    career_id = Column(Integer, ForeignKey("careers.id"), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
+    career = relationship("Career", back_populates="equipment")
     loans = relationship("Loan", back_populates="equipment")
 
 class Loan(Base):
@@ -103,6 +121,9 @@ class ActivityLog(Base):
     loan_id = Column(Integer, nullable=True)
     equipment_id = Column(Integer, nullable=True)
     target_user_id = Column(Integer, nullable=True)
+    career_id = Column(Integer, ForeignKey("careers.id"), nullable=True, index=True)
+
+    career = relationship("Career")
 
 
 class SystemSetting(Base):

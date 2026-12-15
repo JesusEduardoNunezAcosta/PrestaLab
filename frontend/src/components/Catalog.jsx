@@ -3,8 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Search, MapPin, Plus, X, ArrowRight, ShieldAlert } from 'lucide-react';
 
-const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80';
+const FALLBACK_IMAGE = '/media/equipment/osciloscopio-tektronix.jpg';
 
 function parseSpecifications(specsText) {
   if (!specsText || !specsText.trim()) {
@@ -149,6 +148,14 @@ export default function Catalog({
             Catálogo de equipos
           </h1>
           <p className="text-[14px] text-[#6e6e73] dark:text-[#a1a1a6] mt-1">
+            {user?.career_name ? (
+              <>
+                <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                  {user.career_name}
+                </span>
+                {' · '}
+              </>
+            ) : null}
             Consulta la disponibilidad en tiempo real y solicita instrumental para tus prácticas.
           </p>
         </div>

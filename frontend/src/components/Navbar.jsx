@@ -173,11 +173,12 @@ export default function Navbar({
                 {user?.full_name?.charAt(0)?.toUpperCase() || 'U'}
               </div>
               <div className="hidden xl:block text-left leading-tight">
-                <p className="text-[13px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7] max-w-[155px] truncate">
+                <p className="text-[13px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7] max-w-[165px] truncate">
                   {user?.full_name}
                 </p>
-                <p className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                  {isAdmin ? 'Administrador' : 'Estudiante'}
+                <p className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6] max-w-[165px] truncate">
+                  {isAdmin ? 'Admin' : 'Estudiante'}
+                  {user?.career_short_name ? ` · ${user.career_short_name}` : ''}
                 </p>
               </div>
             </div>
@@ -268,7 +269,9 @@ export default function Navbar({
                     {user?.full_name}
                   </p>
                   <p className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6] truncate">
-                    {user?.email}
+                    {user?.career_name
+                      ? `${isAdmin ? 'Admin' : 'Estudiante'} · ${user.career_name}`
+                      : user?.email}
                   </p>
                 </div>
               </div>

@@ -4,7 +4,7 @@ import { CheckCircle, AlertCircle, Search, Mail, Phone, X } from 'lucide-react';
 import { userService } from '../api';
 import ConfirmDialog from './ConfirmDialog';
 
-export default function AdminUsers({ showToast }) {
+export default function AdminUsers({ user, showToast }) {
   const [users, setUsers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -109,6 +109,14 @@ export default function AdminUsers({ showToast }) {
       <div>
         <h1 className="text-display text-[#1d1d1f] dark:text-[#f5f5f7]">Usuarios</h1>
         <p className="text-[14px] text-[#6e6e73] dark:text-[#a1a1a6] mt-1">
+          {user?.career_name ? (
+            <>
+              <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                {user.career_name}
+              </span>
+              {' · '}
+            </>
+          ) : null}
           Consulta cuentas registradas, datos de contacto y estado de habilitación para préstamos.
         </p>
       </div>

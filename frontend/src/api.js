@@ -28,8 +28,11 @@ export const authService = {
     return response.data;
   },
 
-  demoLogin: async (role) => {
-    const response = await api.post('/auth/demo-login', { role });
+  demoLogin: async (role, careerSlug = 'software') => {
+    const response = await api.post('/auth/demo-login', {
+      role,
+      career_slug: careerSlug,
+    });
     if (response.data.access_token) {
       localStorage.setItem('token', response.data.access_token);
       localStorage.setItem('user', JSON.stringify(response.data));
@@ -66,6 +69,13 @@ export const authService = {
           role: response.data.role,
           status: response.data.status,
           suspension_reason: response.data.suspension_reason ?? null,
+          career_id: response.data.career_id ?? existing.career_id ?? null,
+          career_slug: response.data.career?.slug ?? existing.career_slug ?? null,
+          career_name: response.data.career?.name ?? existing.career_name ?? null,
+          career_short_name:
+            response.data.career?.short_name ?? existing.career_short_name ?? null,
+          career_code: response.data.career?.code ?? existing.career_code ?? null,
+          career: response.data.career ?? existing.career ?? null,
         };
         localStorage.setItem('user', JSON.stringify(merged));
         return merged;
@@ -73,6 +83,13 @@ export const authService = {
         // ignore storage merge error
       }
     }
+    return response.data;
+  },
+};
+
+export const careerService = {
+  getAll: async () => {
+    const response = await api.get('/careers');
     return response.data;
   },
 };

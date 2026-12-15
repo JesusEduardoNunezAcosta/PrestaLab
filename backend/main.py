@@ -125,6 +125,10 @@ def ensure_schema_migrations(engine) -> None:
         migrations = {
             "users": {
                 "suspension_reason": "ALTER TABLE users ADD COLUMN suspension_reason TEXT",
+                "career_id": "ALTER TABLE users ADD COLUMN career_id INTEGER",
+            },
+            "equipment": {
+                "career_id": "ALTER TABLE equipment ADD COLUMN career_id INTEGER",
             },
             "loans": {
                 "pickup_code": "ALTER TABLE loans ADD COLUMN pickup_code VARCHAR",
@@ -136,6 +140,7 @@ def ensure_schema_migrations(engine) -> None:
             },
             "activity_logs": {
                 "target_user_id": "ALTER TABLE activity_logs ADD COLUMN target_user_id INTEGER",
+                "career_id": "ALTER TABLE activity_logs ADD COLUMN career_id INTEGER",
             },
         }
         with engine.begin() as conn:
@@ -151,9 +156,14 @@ def ensure_schema_migrations(engine) -> None:
             conn.execute(
                 text("CREATE UNIQUE INDEX IF NOT EXISTS ix_loans_pickup_code ON loans (pickup_code)")
             )
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_users_career_id ON users (career_id)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_equipment_career_id ON equipment (career_id)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_activity_logs_career_id ON activity_logs (career_id)"))
     elif dialect == "postgresql":
         pg_statements = [
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS suspension_reason TEXT",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS career_id INTEGER",
+            "ALTER TABLE equipment ADD COLUMN IF NOT EXISTS career_id INTEGER",
             "ALTER TABLE loans ADD COLUMN IF NOT EXISTS pickup_code VARCHAR",
             "ALTER TABLE loans ADD COLUMN IF NOT EXISTS qr_expires_at TIMESTAMP",
             "ALTER TABLE loans ADD COLUMN IF NOT EXISTS stock_reserved INTEGER DEFAULT 0",
@@ -161,26 +171,38 @@ def ensure_schema_migrations(engine) -> None:
             "ALTER TABLE loans ADD COLUMN IF NOT EXISTS checkout_photo_url VARCHAR",
             "ALTER TABLE loans ADD COLUMN IF NOT EXISTS checkout_notes TEXT",
             "ALTER TABLE activity_logs ADD COLUMN IF NOT EXISTS target_user_id INTEGER",
+            "ALTER TABLE activity_logs ADD COLUMN IF NOT EXISTS career_id INTEGER",
             "UPDATE loans SET stock_reserved = 0 WHERE stock_reserved IS NULL",
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_loans_pickup_code ON loans (pickup_code)",
+            "CREATE INDEX IF NOT EXISTS ix_users_career_id ON users (career_id)",
+            "CREATE INDEX IF NOT EXISTS ix_equipment_career_id ON equipment (career_id)",
+            "CREATE INDEX IF NOT EXISTS ix_activity_logs_career_id ON activity_logs (career_id)",
         ]
         with engine.begin() as conn:
             for stmt in pg_statements:
                 conn.execute(text(stmt))
 
 
-def get_qr_expire_minutes(db: Session) -> int:
-    setting = (
-        db.query(models.SystemSetting)
-        .filter(models.SystemSetting.key == "qr_expire_minutes")
-        .first()
-    )
-    if setting and setting.value:
-        try:
-            val = int(setting.value)
-            return max(1, min(240, val))
-        except ValueError:
-            pass
+def _qr_setting_key(career_id: Optional[int]) -> str:
+    return f"qr_expire_minutes:{career_id}" if career_id is not None else "qr_expire_minutes"
+
+
+def get_qr_expire_minutes(db: Session, career_id: Optional[int] = None) -> int:
+    keys_to_try = [_qr_setting_key(career_id)]
+    if career_id is not None:
+        keys_to_try.append("qr_expire_minutes")
+    for key in keys_to_try:
+        setting = (
+            db.query(models.SystemSetting)
+            .filter(models.SystemSetting.key == key)
+            .first()
+        )
+        if setting and setting.value:
+            try:
+                val = int(setting.value)
+                return max(1, min(240, val))
+            except ValueError:
+                pass
     return DEFAULT_QR_EXPIRE_MINUTES
 
 
@@ -249,6 +271,11 @@ def expire_overdue_reservations(db: Session) -> List[tuple]:
         equipment_id = loan.equipment_id
         student_id = loan.student_id
         quantity = loan.quantity
+        career_id = (
+            loan.equipment.career_id
+            if loan.equipment
+            else (loan.student.career_id if loan.student else None)
+        )
 
         updated = (
             db.query(models.Loan)
@@ -282,6 +309,7 @@ def expire_overdue_reservations(db: Session) -> List[tuple]:
             loan_id=loan_id,
             equipment_id=equipment_id,
             target_user_id=student_id,
+            career_id=career_id,
         )
         db.add(entry)
         db.flush()
@@ -296,8 +324,9 @@ def expire_overdue_reservations(db: Session) -> List[tuple]:
             "actor_role": entry.actor_role,
             "loan_id": entry.loan_id,
             "equipment_id": entry.equipment_id,
+            "career_id": entry.career_id,
         }
-        events_to_broadcast.append((event_payload, student_id))
+        events_to_broadcast.append((event_payload, student_id, career_id))
 
     if events_to_broadcast:
         db.commit()
@@ -305,11 +334,12 @@ def expire_overdue_reservations(db: Session) -> List[tuple]:
 
 
 def _schedule_broadcasts(background_tasks: BackgroundTasks, events: List[tuple]) -> None:
-    for payload, target_user_id in events:
+    for payload, target_user_id, career_id in events:
         background_tasks.add_task(
             realtime_manager.broadcast_event,
             payload,
             target_user_id,
+            career_id,
         )
 
 
@@ -325,8 +355,8 @@ async def _expiration_sweeper_loop() -> None:
         finally:
             db.close()
 
-        for payload, target_user_id in expired_events:
-            await realtime_manager.broadcast_event(payload, target_user_id)
+        for payload, target_user_id, career_id in expired_events:
+            await realtime_manager.broadcast_event(payload, target_user_id, career_id)
 
 
 @asynccontextmanager
@@ -334,7 +364,14 @@ async def lifespan(_app: FastAPI):
     auto_seed = os.environ.get("AUTO_SEED", "true").strip().lower() == "true"
     db = database.SessionLocal()
     try:
-        if auto_seed and db.query(models.User).count() == 0:
+        needs_seed = (
+            db.query(models.Career).count() < 5
+            or db.query(models.User).count() == 0
+            or db.query(models.Equipment).count() < 25
+            or db.query(models.Equipment).filter(models.Equipment.career_id.is_(None)).count() > 0
+            or db.query(models.User).filter(models.User.career_id.is_(None)).count() > 0
+        )
+        if auto_seed and needs_seed:
             if is_demo_mode() or os.environ.get("INITIAL_ADMIN_PASSWORD", "").strip():
                 db.close()
                 from .seed import seed_database
@@ -419,8 +456,9 @@ def log_activity(
     loan_id: Optional[int] = None,
     equipment_id: Optional[int] = None,
     target_user_id: Optional[int] = None,
+    career_id: Optional[int] = None,
 ) -> models.ActivityLog:
-    """Persists an activity event to SQLite and schedules a role-scoped WebSocket broadcast."""
+    """Persists an activity event and schedules a career/role-scoped WebSocket broadcast."""
     entry = models.ActivityLog(
         timestamp=datetime.utcnow(),
         event_type=event_type,
@@ -431,6 +469,7 @@ def log_activity(
         loan_id=loan_id,
         equipment_id=equipment_id,
         target_user_id=target_user_id,
+        career_id=career_id,
     )
     db.add(entry)
     db.commit()
@@ -446,17 +485,20 @@ def log_activity(
         "actor_role": entry.actor_role,
         "loan_id": entry.loan_id,
         "equipment_id": entry.equipment_id,
+        "career_id": entry.career_id,
     }
     background_tasks.add_task(
         realtime_manager.broadcast_event,
         event_payload,
         target_user_id,
+        career_id,
     )
     return entry
 
 
 def _issue_token_response(user: models.User) -> dict:
     access_token = auth.create_access_token(data={"sub": user.email, "role": user.role})
+    career = user.career
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -466,7 +508,18 @@ def _issue_token_response(user: models.User) -> dict:
         "role": user.role,
         "status": user.status,
         "suspension_reason": user.suspension_reason,
+        "career_id": user.career_id,
+        "career_slug": career.slug if career else None,
+        "career_name": career.name if career else None,
+        "career_short_name": career.short_name if career else None,
+        "career_code": career.code if career else None,
     }
+
+
+# --- CAREERS ENDPOINT ---
+@app.get("/api/careers", response_model=List[schemas.CareerResponse])
+def list_careers(db: Session = Depends(database.get_db)):
+    return db.query(models.Career).order_by(models.Career.id.asc()).all()
 
 
 # --- AUTH ENDPOINTS ---
@@ -481,6 +534,10 @@ def register_student(
     if existing_user:
         raise HTTPException(status_code=400, detail="El correo electrónico ya está registrado.")
 
+    career = db.query(models.Career).filter(models.Career.id == user_data.career_id).first()
+    if not career:
+        raise HTTPException(status_code=400, detail="La carrera seleccionada no es válida.")
+
     hashed_pwd = auth.get_password_hash(user_data.password)
     new_user = models.User(
         full_name=user_data.full_name.strip(),
@@ -490,6 +547,7 @@ def register_student(
         status=models.UserStatus.ACTIVE.value,
         student_id_number=user_data.student_id_number,
         phone=user_data.phone,
+        career_id=career.id,
     )
     db.add(new_user)
     db.commit()
@@ -532,14 +590,27 @@ def demo_login(
             detail="El acceso rápido de demostración está deshabilitado en este servidor.",
         )
 
-    target_email = "admin@lab.edu" if payload.role == "admin" else "estudiante@lab.edu"
-    user = db.query(models.User).filter(models.User.email == target_email).first()
+    target_slug = (payload.career_slug or "software").strip().lower()
+    career = db.query(models.Career).filter(models.Career.slug == target_slug).first()
+    if not career:
+        raise HTTPException(status_code=404, detail="La carrera seleccionada para demostración no existe.")
+
+    user = (
+        db.query(models.User)
+        .filter(
+            models.User.role == payload.role,
+            models.User.career_id == career.id,
+            models.User.status == models.UserStatus.ACTIVE.value,
+        )
+        .order_by(models.User.id.asc())
+        .first()
+    )
     if not user:
         user = (
             db.query(models.User)
             .filter(
                 models.User.role == payload.role,
-                models.User.status == models.UserStatus.ACTIVE.value,
+                models.User.career_id == career.id,
             )
             .first()
         )
@@ -635,7 +706,7 @@ def get_pickup_settings(
     current_user: models.User = Depends(auth.get_current_user),
 ):
     return {
-        "qr_expire_minutes": get_qr_expire_minutes(db),
+        "qr_expire_minutes": get_qr_expire_minutes(db, current_user.career_id),
         "max_active_qr_per_student": MAX_ACTIVE_QR_PER_STUDENT,
     }
 
@@ -647,16 +718,17 @@ def update_pickup_settings(
     db: Session = Depends(database.get_db),
     admin: models.User = Depends(auth.get_current_admin),
 ):
+    setting_key = _qr_setting_key(admin.career_id)
     setting = (
         db.query(models.SystemSetting)
-        .filter(models.SystemSetting.key == "qr_expire_minutes")
+        .filter(models.SystemSetting.key == setting_key)
         .first()
     )
     if setting:
         setting.value = str(settings_data.qr_expire_minutes)
     else:
         setting = models.SystemSetting(
-            key="qr_expire_minutes",
+            key=setting_key,
             value=str(settings_data.qr_expire_minutes),
         )
         db.add(setting)
@@ -670,6 +742,7 @@ def update_pickup_settings(
         detail=f"Tiempo límite de recolección fijado en {settings_data.qr_expire_minutes} min",
         actor_name=admin.full_name,
         actor_role=admin.role,
+        career_id=admin.career_id,
     )
     return {
         "qr_expire_minutes": settings_data.qr_expire_minutes,
@@ -682,9 +755,15 @@ def update_pickup_settings(
 def get_all_equipment(
     background_tasks: BackgroundTasks,
     db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user),
 ):
     _schedule_broadcasts(background_tasks, expire_overdue_reservations(db))
-    return db.query(models.Equipment).all()
+    return (
+        db.query(models.Equipment)
+        .filter(models.Equipment.career_id == current_user.career_id)
+        .order_by(models.Equipment.id.asc())
+        .all()
+    )
 
 
 @app.get("/api/equipment/{equipment_id}", response_model=schemas.EquipmentResponse)
@@ -692,11 +771,17 @@ def get_equipment_by_id(
     equipment_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user),
 ):
     _schedule_broadcasts(background_tasks, expire_overdue_reservations(db))
     eq = db.query(models.Equipment).filter(models.Equipment.id == equipment_id).first()
     if not eq:
         raise HTTPException(status_code=404, detail="Equipo no encontrado.")
+    if eq.career_id != current_user.career_id:
+        raise HTTPException(
+            status_code=403,
+            detail="No tienes acceso a equipos de otra carrera.",
+        )
     return eq
 
 
@@ -707,6 +792,11 @@ def create_equipment(
     db: Session = Depends(database.get_db),
     admin: models.User = Depends(auth.get_current_admin),
 ):
+    if admin.career_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Tu cuenta de administrador no tiene una carrera asignada.",
+        )
     payload = eq_data.model_dump()
     if isinstance(payload.get("status"), models.EquipmentStatus):
         payload["status"] = payload["status"].value
@@ -715,6 +805,7 @@ def create_equipment(
             status_code=400,
             detail="La cantidad disponible no puede ser mayor que la cantidad total.",
         )
+    payload["career_id"] = admin.career_id
 
     new_eq = models.Equipment(**payload)
     db.add(new_eq)
@@ -730,6 +821,7 @@ def create_equipment(
         actor_name=admin.full_name,
         actor_role=admin.role,
         equipment_id=new_eq.id,
+        career_id=admin.career_id,
     )
     return new_eq
 
@@ -745,6 +837,11 @@ def update_equipment(
     eq = db.query(models.Equipment).filter(models.Equipment.id == equipment_id).first()
     if not eq:
         raise HTTPException(status_code=404, detail="Equipo no encontrado.")
+    if eq.career_id != admin.career_id:
+        raise HTTPException(
+            status_code=403,
+            detail="No puedes modificar equipos pertenecientes a otra carrera.",
+        )
 
     update_data = eq_data.model_dump(exclude_unset=True)
     if isinstance(update_data.get("status"), models.EquipmentStatus):
@@ -773,6 +870,7 @@ def update_equipment(
         actor_name=admin.full_name,
         actor_role=admin.role,
         equipment_id=eq.id,
+        career_id=eq.career_id,
     )
     return eq
 
@@ -788,6 +886,11 @@ def delete_equipment(
     eq = db.query(models.Equipment).filter(models.Equipment.id == equipment_id).first()
     if not eq:
         raise HTTPException(status_code=404, detail="Equipo no encontrado.")
+    if eq.career_id != admin.career_id:
+        raise HTTPException(
+            status_code=403,
+            detail="No puedes eliminar equipos pertenecientes a otra carrera.",
+        )
 
     has_active_loans = (
         db.query(models.Loan)
@@ -806,6 +909,7 @@ def delete_equipment(
 
     eq_name = eq.name
     eq_code = eq.serial_number or f"EQ-{eq.id}"
+    eq_career_id = eq.career_id
     db.delete(eq)
     db.commit()
 
@@ -817,6 +921,7 @@ def delete_equipment(
         detail=f"{eq_name} fue eliminado del inventario.",
         actor_name=admin.full_name,
         actor_role=admin.role,
+        career_id=eq_career_id,
     )
     return {"message": "Equipo eliminado exitosamente."}
 
@@ -830,7 +935,13 @@ def get_loans(
 ):
     _schedule_broadcasts(background_tasks, expire_overdue_reservations(db))
     if current_user.role == models.UserRole.ADMIN.value:
-        return db.query(models.Loan).order_by(models.Loan.request_date.desc()).all()
+        return (
+            db.query(models.Loan)
+            .join(models.Equipment, models.Loan.equipment_id == models.Equipment.id)
+            .filter(models.Equipment.career_id == current_user.career_id)
+            .order_by(models.Loan.request_date.desc())
+            .all()
+        )
     return (
         db.query(models.Loan)
         .filter(models.Loan.student_id == current_user.id)
@@ -851,6 +962,11 @@ def request_loan(
     eq = db.query(models.Equipment).filter(models.Equipment.id == loan_data.equipment_id).first()
     if not eq:
         raise HTTPException(status_code=404, detail="El equipo solicitado no existe.")
+    if eq.career_id != current_user.career_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo puedes solicitar equipos asignados a tu carrera.",
+        )
 
     active_qr_count = (
         db.query(models.Loan)
@@ -892,7 +1008,7 @@ def request_loan(
     if eq and eq.available_quantity == 0:
         eq.status = models.EquipmentStatus.OUT_OF_STOCK.value
 
-    expire_minutes = get_qr_expire_minutes(db)
+    expire_minutes = get_qr_expire_minutes(db, current_user.career_id)
     now_utc = datetime.utcnow()
     qr_expires_at = now_utc + timedelta(minutes=expire_minutes)
     start_date_value = (loan_data.start_date or "").strip() or now_utc.strftime("%Y-%m-%d")
@@ -926,6 +1042,7 @@ def request_loan(
         loan_id=new_loan.id,
         equipment_id=eq.id,
         target_user_id=current_user.id,
+        career_id=eq.career_id,
     )
     return new_loan
 
@@ -954,6 +1071,11 @@ def lookup_loan_by_pickup_code(
             status_code=404,
             detail="No se encontró ningún pedido con ese código QR o número de pedido.",
         )
+    if not loan.equipment or loan.equipment.career_id != admin.career_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Este código QR pertenece a otra carrera y no puede gestionarse desde tu coordinación.",
+        )
     return loan
 
 
@@ -981,6 +1103,11 @@ def confirm_pickup_by_code(
         raise HTTPException(
             status_code=404,
             detail="No se encontró ningún pedido con ese código QR o número de pedido.",
+        )
+    if not loan.equipment or loan.equipment.career_id != admin.career_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Este pedido pertenece a otra carrera y no puede confirmarse desde tu coordinación.",
         )
 
     if loan.status == models.LoanStatus.EXPIRED.value:
@@ -1060,6 +1187,7 @@ def confirm_pickup_by_code(
         loan_id=loan.id,
         equipment_id=loan.equipment_id,
         target_user_id=loan.student_id,
+        career_id=eq.career_id if eq else admin.career_id,
     )
     return loan
 
@@ -1076,6 +1204,11 @@ def update_loan_status(
     loan = db.query(models.Loan).filter(models.Loan.id == loan_id).first()
     if not loan:
         raise HTTPException(status_code=404, detail="Préstamo no encontrado.")
+    if not loan.equipment or loan.equipment.career_id != admin.career_id:
+        raise HTTPException(
+            status_code=403,
+            detail="No puedes modificar préstamos de otra carrera.",
+        )
 
     if loan.status == models.LoanStatus.EXPIRED.value:
         raise HTTPException(
@@ -1168,6 +1301,7 @@ def update_loan_status(
         loan_id=loan.id,
         equipment_id=loan.equipment_id,
         target_user_id=loan.student_id,
+        career_id=eq.career_id if eq else admin.career_id,
     )
     return loan
 
@@ -1184,7 +1318,13 @@ def cancel_loan(
     if not loan:
         raise HTTPException(status_code=404, detail="Préstamo no encontrado.")
 
-    if current_user.role != models.UserRole.ADMIN.value and loan.student_id != current_user.id:
+    if current_user.role == models.UserRole.ADMIN.value:
+        if not loan.equipment or loan.equipment.career_id != current_user.career_id:
+            raise HTTPException(
+                status_code=403,
+                detail="No puedes cancelar solicitudes pertenecientes a otra carrera.",
+            )
+    elif loan.student_id != current_user.id:
         raise HTTPException(status_code=403, detail="No tienes permiso para cancelar esta solicitud.")
 
     if loan.status == models.LoanStatus.EXPIRED.value:
@@ -1222,6 +1362,7 @@ def cancel_loan(
 
     folio = f"PR-{loan.id:04d}"
     eq_name = loan.equipment.name if loan.equipment else f"Equipo #{loan.equipment_id}"
+    loan_career_id = loan.equipment.career_id if loan.equipment else current_user.career_id
     log_activity(
         db=db,
         background_tasks=background_tasks,
@@ -1233,6 +1374,7 @@ def cancel_loan(
         loan_id=loan.id,
         equipment_id=loan.equipment_id,
         target_user_id=loan.student_id,
+        career_id=loan_career_id,
     )
     return loan
 
@@ -1248,6 +1390,11 @@ def process_loan_return(
     loan = db.query(models.Loan).filter(models.Loan.id == loan_id).first()
     if not loan:
         raise HTTPException(status_code=404, detail="Préstamo no encontrado.")
+    if not loan.equipment or loan.equipment.career_id != admin.career_id:
+        raise HTTPException(
+            status_code=403,
+            detail="No puedes registrar devoluciones de otra carrera.",
+        )
 
     if loan.status == models.LoanStatus.RETURNED.value:
         raise HTTPException(status_code=400, detail="Este préstamo ya ha sido registrado como devuelto.")
@@ -1294,6 +1441,7 @@ def process_loan_return(
     folio = f"PR-{loan.id:04d}"
     eq_name = eq.name if eq else f"Equipo #{loan.equipment_id}"
     student_name = loan.student.full_name if loan.student else "Estudiante"
+    career_id = eq.career_id if eq else admin.career_id
     log_activity(
         db=db,
         background_tasks=background_tasks,
@@ -1305,6 +1453,7 @@ def process_loan_return(
         loan_id=loan.id,
         equipment_id=loan.equipment_id,
         target_user_id=loan.student_id,
+        career_id=career_id,
     )
 
     if student_suspended and student:
@@ -1318,6 +1467,7 @@ def process_loan_return(
             actor_role=admin.role,
             loan_id=loan.id,
             target_user_id=student.id,
+            career_id=career_id,
         )
 
     return loan
@@ -1329,7 +1479,12 @@ def get_users(
     db: Session = Depends(database.get_db),
     admin: models.User = Depends(auth.get_current_admin),
 ):
-    return db.query(models.User).all()
+    return (
+        db.query(models.User)
+        .filter(models.User.career_id == admin.career_id)
+        .order_by(models.User.id.asc())
+        .all()
+    )
 
 
 @app.put("/api/users/{user_id}/status", response_model=schemas.UserResponse)
@@ -1343,6 +1498,16 @@ def update_user_status(
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    if user.career_id != admin.career_id:
+        raise HTTPException(
+            status_code=403,
+            detail="No puedes modificar usuarios pertenecientes a otra carrera.",
+        )
+    if user.id == admin.id:
+        raise HTTPException(
+            status_code=400,
+            detail="No puedes suspender tu propia cuenta de administrador.",
+        )
 
     next_status = status_update.status.value
     user.status = next_status
@@ -1370,6 +1535,7 @@ def update_user_status(
         actor_name=admin.full_name,
         actor_role=admin.role,
         target_user_id=user.id,
+        career_id=admin.career_id,
     )
     return user
 
@@ -1380,7 +1546,9 @@ def get_activities(
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(auth.get_current_user),
 ):
-    query = db.query(models.ActivityLog)
+    query = db.query(models.ActivityLog).filter(
+        models.ActivityLog.career_id == current_user.career_id
+    )
     if current_user.role != models.UserRole.ADMIN.value:
         own_loan_ids_subq = (
             db.query(models.Loan.id)
@@ -1424,6 +1592,7 @@ async def websocket_endpoint(websocket: WebSocket):
     db = database.SessionLocal()
     try:
         user = auth.get_user_from_token(token, db)
+        user_career_id = user.career_id if user else None
     finally:
         db.close()
 
@@ -1436,18 +1605,19 @@ async def websocket_endpoint(websocket: WebSocket):
         user_id=user.id,
         name=user.full_name,
         role=user.role,
+        career_id=user_career_id,
     )
     try:
-        await realtime_manager.broadcast_presence()
+        await realtime_manager.broadcast_presence(career_id=user_career_id)
         while True:
             # Keep socket alive; identity is exclusively derived from verified JWT + DB.
             await websocket.receive_text()
     except WebSocketDisconnect:
         realtime_manager.disconnect(websocket)
-        await realtime_manager.broadcast_presence()
+        await realtime_manager.broadcast_presence(career_id=user_career_id)
     except Exception:
         realtime_manager.disconnect(websocket)
-        await realtime_manager.broadcast_presence()
+        await realtime_manager.broadcast_presence(career_id=user_career_id)
 
 
 # --- HEALTH CHECK ---

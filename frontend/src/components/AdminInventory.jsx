@@ -6,25 +6,59 @@ import { equipmentService } from '../api';
 import ConfirmDialog from './ConfirmDialog';
 import PhotoCaptureField from './PhotoCaptureField';
 
-const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80';
+const FALLBACK_IMAGE = '/media/equipment/osciloscopio-tektronix.jpg';
 
-const CATEGORY_PRESETS = [
-  'Electrónica y Mediciones',
-  'Biología y Microscopía',
-  'Química y Biotecnología',
-  'Robótica y Control',
-  'Cómputo e Interfaces',
-  'Herramientas de Precisión',
+const CAREER_CATEGORY_PRESETS = {
+  software: [
+    'Proyección y Audiovisual',
+    'Conectividad y Accesorios',
+    'Microcontroladores e IoT',
+    'Cómputo Embebido',
+    'Redes y Conectividad',
+  ],
+  electronica: [
+    'Instrumentación y Medición',
+    'Potencia y Circuitos',
+    'Ensamble y Prototipado',
+    'Robótica y Control',
+  ],
+  quimica: [
+    'Separación y Análisis',
+    'Pesaje y Metrología',
+    'Análisis Instrumental',
+    'Preparación de Muestras',
+  ],
+  medicina: [
+    'Microscopía Óptica',
+    'Manejo de Muestras',
+    'Diagnóstico Clínico',
+    'Anatomía y Simulación',
+  ],
+  audiovisual: [
+    'Fotografía y Video',
+    'Estabilización y Soporte',
+    'Audio y Grabación',
+    'Diseño e Ilustración',
+  ],
+};
+
+const DEFAULT_CATEGORY_PRESETS = [
+  'Proyección y Audiovisual',
+  'Conectividad y Accesorios',
+  'Microcontroladores e IoT',
+  'Instrumentación y Medición',
+  'Análisis Instrumental',
+  'Microscopía Óptica',
 ];
 
-function EquipmentFormModal({ editingItem, onClose, onSaved }) {
+function EquipmentFormModal({ editingItem, careerSlug, onClose, onSaved }) {
+  const categoryPresets = CAREER_CATEGORY_PRESETS[careerSlug] || DEFAULT_CATEGORY_PRESETS;
   const [formData, setFormData] = useState(() =>
     editingItem
       ? { ...editingItem }
       : {
           name: '',
-          category: 'Electrónica y Mediciones',
+          category: categoryPresets[0],
           serial_number: '',
           location: '',
           total_quantity: 1,
@@ -134,7 +168,7 @@ function EquipmentFormModal({ editingItem, onClose, onSaved }) {
             Categoría
           </label>
           <div className="flex flex-wrap gap-1.5 mb-2">
-            {CATEGORY_PRESETS.map((preset) => (
+            {categoryPresets.map((preset) => (
               <button
                 type="button"
                 key={preset}
@@ -325,6 +359,7 @@ function EquipmentFormModal({ editingItem, onClose, onSaved }) {
 export default function AdminInventory({
   equipmentList,
   loading = false,
+  user,
   onOpenExport,
   refreshData,
   showToast,
@@ -406,6 +441,14 @@ export default function AdminInventory({
             Inventario de equipos
           </h1>
           <p className="text-[14px] text-[#6e6e73] dark:text-[#a1a1a6] mt-1">
+            {user?.career_name ? (
+              <>
+                <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                  {user.career_name}
+                </span>
+                {' · '}
+              </>
+            ) : null}
             Administra modelos, existencias y fotografías de referencia inicial.
           </p>
         </div>
@@ -694,6 +737,7 @@ export default function AdminInventory({
                 <EquipmentFormModal
                   key={editingItem?.id || 'create'}
                   editingItem={editingItem}
+                  careerSlug={user?.career_slug}
                   onClose={() => setIsModalOpen(false)}
                   onSaved={() => {
                     setIsModalOpen(false);

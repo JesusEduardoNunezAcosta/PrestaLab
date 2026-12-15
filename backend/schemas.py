@@ -10,9 +10,24 @@ def _validate_safe_photo_url(value: Optional[str]) -> Optional[str]:
     cleaned = value.strip()
     if not cleaned:
         return None
-    if cleaned.startswith("/uploads/") or cleaned.startswith("https://"):
+    if ".." in cleaned:
+        raise ValueError("La URL de fotografía contiene una ruta no permitida.")
+    if cleaned.startswith("/uploads/") or cleaned.startswith("/media/") or cleaned.startswith("https://"):
         return cleaned
-    raise ValueError("La URL de fotografía debe comenzar con '/uploads/' o 'https://'.")
+    raise ValueError("La URL de fotografía debe comenzar con '/uploads/', '/media/' o 'https://'.")
+
+
+# --- Career Schema ---
+class CareerResponse(BaseModel):
+    id: int
+    slug: str
+    name: str
+    short_name: str
+    code: str
+    description: Optional[str] = None
+
+    class Config:
+        from_attributes = True
 
 
 # --- Auth Schemas ---
@@ -25,6 +40,11 @@ class Token(BaseModel):
     role: str
     status: str
     suspension_reason: Optional[str] = None
+    career_id: Optional[int] = None
+    career_slug: Optional[str] = None
+    career_name: Optional[str] = None
+    career_short_name: Optional[str] = None
+    career_code: Optional[str] = None
 
 
 class TokenData(BaseModel):
@@ -34,6 +54,7 @@ class TokenData(BaseModel):
 
 class DemoLoginRequest(BaseModel):
     role: Literal["admin", "student"]
+    career_slug: Optional[str] = Field(default="software", max_length=64)
 
 
 class UserCreate(BaseModel):
@@ -42,6 +63,7 @@ class UserCreate(BaseModel):
     password: str = Field(..., min_length=8, max_length=72)
     student_id_number: Optional[str] = Field(default=None, max_length=40)
     phone: Optional[str] = Field(default=None, max_length=30)
+    career_id: int = Field(..., ge=1)
 
 
 class UserResponse(BaseModel):
@@ -53,6 +75,8 @@ class UserResponse(BaseModel):
     suspension_reason: Optional[str] = None
     student_id_number: Optional[str] = None
     phone: Optional[str] = None
+    career_id: Optional[int] = None
+    career: Optional[CareerResponse] = None
     created_at: datetime
 
     class Config:
@@ -115,6 +139,8 @@ class EquipmentResponse(BaseModel):
     description: str
     specifications: Optional[str] = None
     initial_photo_url: Optional[str] = None
+    career_id: Optional[int] = None
+    career: Optional[CareerResponse] = None
     created_at: datetime
 
     class Config:
@@ -215,6 +241,7 @@ class ActivityLogResponse(BaseModel):
     actor_role: str
     loan_id: Optional[int] = None
     equipment_id: Optional[int] = None
+    career_id: Optional[int] = None
 
     class Config:
         from_attributes = True

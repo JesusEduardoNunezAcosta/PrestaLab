@@ -27,8 +27,7 @@ import {
 import ConfirmDialog from './ConfirmDialog';
 import PhotoEvidenceModal from './PhotoEvidenceModal';
 
-const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80';
+const FALLBACK_IMAGE = '/media/equipment/osciloscopio-tektronix.jpg';
 
 const STEPS = [
   { key: 'PENDIENTE', label: 'Solicitado' },
@@ -238,6 +237,14 @@ export default function LoanHistory({
             {isAdmin ? 'Préstamos y devoluciones' : 'Mis solicitudes'}
           </h1>
           <p className="text-[14px] text-[#6e6e73] dark:text-[#a1a1a6] mt-1">
+            {user?.career_name ? (
+              <>
+                <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                  {user.career_name}
+                </span>
+                {' · '}
+              </>
+            ) : null}
             {isAdmin
               ? 'Revisa solicitudes pendientes, autoriza entregas y registra devoluciones con evidencia.'
               : 'Seguimiento en vivo de tus solicitudes, fechas límite de devolución y evidencia.'}

@@ -80,21 +80,20 @@ export default function App() {
   const userRole = user?.role || null;
 
   const refreshData = useCallback(async () => {
+    if (!userId) return;
     try {
       const [eqData, loansData, actData, usersData, pickupCfg] = await Promise.all([
         equipmentService.getAll(),
-        userId ? loanService.getLoans() : Promise.resolve([]),
-        userId ? activityService.getAll() : Promise.resolve([]),
+        loanService.getLoans(),
+        activityService.getAll(),
         userRole === 'admin' ? userService.getAll() : Promise.resolve([]),
-        userId ? settingsService.getPickupSettings().catch(() => null) : Promise.resolve(null),
+        settingsService.getPickupSettings().catch(() => null),
       ]);
       setEquipmentList(eqData);
-      if (userId) {
-        setLoans(loansData);
-        setActivities(actData);
-        if (pickupCfg) {
-          setPickupSettings(pickupCfg);
-        }
+      setLoans(loansData);
+      setActivities(actData);
+      if (pickupCfg) {
+        setPickupSettings(pickupCfg);
       }
       if (userRole === 'admin') {
         setUsers(usersData);
@@ -105,39 +104,50 @@ export default function App() {
   }, [userId, userRole]);
 
   useEffect(() => {
+    if (!userId) {
+      setInitialLoading(false);
+      return undefined;
+    }
     let cancelled = false;
 
     async function fetchInitial() {
+      setInitialLoading(true);
       try {
         const [eqData, loansData, actData, usersData, freshUser, pickupCfg] = await Promise.all([
           equipmentService.getAll(),
-          userId ? loanService.getLoans() : Promise.resolve([]),
-          userId ? activityService.getAll() : Promise.resolve([]),
+          loanService.getLoans(),
+          activityService.getAll(),
           userRole === 'admin' ? userService.getAll() : Promise.resolve([]),
-          userId ? authService.getMe().catch(() => null) : Promise.resolve(null),
-          userId ? settingsService.getPickupSettings().catch(() => null) : Promise.resolve(null),
+          authService.getMe().catch(() => null),
+          settingsService.getPickupSettings().catch(() => null),
         ]);
         if (cancelled) return;
         setEquipmentList(eqData);
-        if (userId) {
-          setLoans(loansData);
-          setActivities(actData);
-          if (pickupCfg) {
-            setPickupSettings(pickupCfg);
-          }
-          if (freshUser) {
-            setUser((prev) =>
-              prev &&
-              (prev.status !== freshUser.status ||
-                prev.suspension_reason !== freshUser.suspension_reason)
-                ? {
-                    ...prev,
-                    status: freshUser.status,
-                    suspension_reason: freshUser.suspension_reason,
-                  }
-                : prev
-            );
-          }
+        setLoans(loansData);
+        setActivities(actData);
+        if (pickupCfg) {
+          setPickupSettings(pickupCfg);
+        }
+        if (freshUser) {
+          setUser((prev) =>
+            prev &&
+            (prev.status !== freshUser.status ||
+              prev.suspension_reason !== freshUser.suspension_reason ||
+              prev.career_id !== freshUser.career_id ||
+              prev.career_name !== freshUser.career_name)
+              ? {
+                  ...prev,
+                  status: freshUser.status,
+                  suspension_reason: freshUser.suspension_reason,
+                  career_id: freshUser.career_id,
+                  career_slug: freshUser.career_slug,
+                  career_name: freshUser.career_name,
+                  career_short_name: freshUser.career_short_name,
+                  career_code: freshUser.career_code,
+                  career: freshUser.career,
+                }
+              : prev
+          );
         }
         if (userRole === 'admin') {
           setUsers(usersData);
@@ -252,6 +262,7 @@ export default function App() {
   const handleLogout = () => {
     authService.logout();
     setUser(null);
+    setEquipmentList([]);
     setLoans([]);
     setActivities([]);
     setUsers([]);
@@ -321,6 +332,7 @@ export default function App() {
                 <AdminInventory
                   equipmentList={equipmentList}
                   loading={initialLoading}
+                  user={user}
                   onOpenExport={() => setExportModalOpen(true)}
                   refreshData={() => {
                     refreshData();
@@ -335,13 +347,14 @@ export default function App() {
               )}
 
               {activeTab === 'admin-users' && user.role === 'admin' && (
-                <AdminUsers showToast={showToast} />
+                <AdminUsers user={user} showToast={showToast} />
               )}
 
               {activeTab === 'admin-analytics' && user.role === 'admin' && (
                 <AdminAnalytics
                   equipmentList={equipmentList}
                   loans={loans}
+                  user={user}
                   onOpenExport={() => setExportModalOpen(true)}
                   isDark={isDark}
                 />
@@ -367,9 +380,15 @@ export default function App() {
                     alt="PrestaLab"
                     className="h-9 w-auto select-none"
                   />
-                  <span>Gestión de Préstamos de Laboratorio</span>
+                <span>
+                  Gestión de Préstamos de Laboratorio
+                  {user.career_name ? ` · ${user.career_name}` : ''}
+                </span>
                 </div>
-                <span>{user.role === 'admin' ? 'Modo Administrador' : 'Portal de Estudiante'}</span>
+                <span>
+                  {user.role === 'admin' ? 'Modo Administrador' : 'Portal de Estudiante'}
+                  {user.career_code ? ` · ${user.career_code}` : ''}
+                </span>
               </div>
             </footer>
 
@@ -410,6 +429,7 @@ export default function App() {
                 showToast={showToast}
                 pickupSettings={pickupSettings}
                 onSettingsUpdated={(next) => setPickupSettings(next)}
+                user={user}
               />
             )}
 

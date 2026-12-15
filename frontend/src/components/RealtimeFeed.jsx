@@ -39,6 +39,14 @@ export default function RealtimeFeed({
             Seguimiento en tiempo real
           </h1>
           <p className="text-[14px] text-[#6e6e73] dark:text-[#a1a1a6] mt-1">
+            {user?.career_name ? (
+              <>
+                <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                  {user.career_name}
+                </span>
+                {' · '}
+              </>
+            ) : null}
             Sincronización instantánea de solicitudes, aprobaciones y devoluciones entre sesiones activas.
           </p>
         </div>

@@ -11,12 +11,19 @@ PUBLIC_STUDENT_EVENT_TYPES = {
 
 
 class RealtimeManager:
-    """Manages authenticated WebSocket connections, presence tracking, and role-scoped broadcasts."""
+    """Manages authenticated WebSocket connections, presence tracking, and career/role-scoped broadcasts."""
 
     def __init__(self) -> None:
         self.active_connections: Dict[WebSocket, Dict[str, object]] = {}
 
-    async def connect(self, websocket: WebSocket, user_id: int, name: str, role: str) -> str:
+    async def connect(
+        self,
+        websocket: WebSocket,
+        user_id: int,
+        name: str,
+        role: str,
+        career_id: Optional[int] = None,
+    ) -> str:
         await websocket.accept()
         client_id = f"cli-{uuid.uuid4().hex[:8]}"
         clean_name = (name or "Usuario").strip()[:60] or "Usuario"
@@ -26,6 +33,7 @@ class RealtimeManager:
             "userId": user_id,
             "name": clean_name,
             "role": clean_role,
+            "careerId": career_id,
         }
         return client_id
 
@@ -36,8 +44,13 @@ class RealtimeManager:
         self,
         for_role: str = "admin",
         for_user_id: Optional[int] = None,
+        for_career_id: Optional[int] = None,
     ) -> Dict[str, object]:
-        all_conns = list(self.active_connections.values())
+        scoped_conns = [
+            c
+            for c in self.active_connections.values()
+            if for_career_id is None or c.get("careerId") == for_career_id
+        ]
         if for_role == "admin":
             users: List[Dict[str, str]] = [
                 {
@@ -45,11 +58,11 @@ class RealtimeManager:
                     "name": str(c["name"]),
                     "role": str(c["role"]),
                 }
-                for c in all_conns
+                for c in scoped_conns
             ]
         else:
             users = []
-            for c in all_conns:
+            for c in scoped_conns:
                 if c["userId"] == for_user_id:
                     users.append({
                         "clientId": str(c["clientId"]),
@@ -63,19 +76,23 @@ class RealtimeManager:
                         "role": "admin",
                     })
         return {
-            "presenceCount": len(all_conns),
+            "presenceCount": len(scoped_conns),
             "connectedUsers": users,
         }
 
-    async def broadcast_presence(self) -> None:
+    async def broadcast_presence(self, career_id: Optional[int] = None) -> None:
         dead_sockets: List[WebSocket] = []
         for ws, info in list(self.active_connections.items()):
+            conn_career = info.get("careerId")
+            if career_id is not None and conn_career != career_id:
+                continue
             try:
                 await ws.send_json({
                     "type": "presence:updated",
                     **self.get_presence(
                         for_role=str(info["role"]),
                         for_user_id=info["userId"],
+                        for_career_id=conn_career,
                     ),
                 })
             except Exception:
@@ -87,10 +104,15 @@ class RealtimeManager:
         self,
         event_dict: dict,
         target_user_id: Optional[int] = None,
+        career_id: Optional[int] = None,
     ) -> None:
         event_type = str(event_dict.get("event_type", ""))
         dead_sockets: List[WebSocket] = []
         for ws, info in list(self.active_connections.items()):
+            conn_career = info.get("careerId")
+            if career_id is not None and conn_career != career_id:
+                continue
+
             role = str(info["role"])
             uid = info["userId"]
 
@@ -104,7 +126,11 @@ class RealtimeManager:
                 await ws.send_json({
                     "type": "state:updated",
                     "event": event_dict,
-                    **self.get_presence(for_role=role, for_user_id=uid),
+                    **self.get_presence(
+                        for_role=role,
+                        for_user_id=uid,
+                        for_career_id=conn_career,
+                    ),
                 })
             except Exception:
                 dead_sockets.append(ws)
