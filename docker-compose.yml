@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: prestalab-postgres15
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-prestalab}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prestalab_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-prestalab}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-prestalab} -d ${POSTGRES_DB:-prestalab}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: prestalab-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://prestalab:prestalab_dev_only@db:5432/prestalab}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-me-local-dev-secret}
+      AWS_REGION: ${AWS_REGION:-mx-central-1}
+      AWS_SECRET_NAME: ${AWS_SECRET_NAME:-}
+      DDB_AUDIT_TABLE: ${DDB_AUDIT_TABLE:-}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: prestalab-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  pgdata:
